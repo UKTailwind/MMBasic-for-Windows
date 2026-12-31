@@ -35,7 +35,7 @@ def shard(k, only, tiers):
                 time.sleep(.05)
     if os.name != "nt":                                 # (Windows' folders, seen from WSL)
         r = mmct.SUITE["roots"]
-        for k_, v in r.items(): r[k_] = re.sub(r"^([A-Za-z]):", lambda m: "/mnt/" + m[1].lower(), v)
+        for k_, v in r.items(): r[k_] = re.sub(r"^([A-Za-z]):", lambda m: os.environ.get("MMB_D") or "/mnt/" + m[1].lower(), v)
     class S: pass
     fake = S()
     for n in ("SerialException", "SerialTimeoutException", "serial_for_url"): setattr(fake, n, getattr(serial, n))

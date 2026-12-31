@@ -22,9 +22,12 @@ def fetch(name):
     first = os.path.join(os.path.dirname(REPO), "first", name)          # the files to be changed, as they were
     if name in TREE:
         src, parts = TREE[name]; src = os.path.expanduser(src)
-        if not os.path.isdir(src): sys.exit("no such tree: " + src)
-        os.makedirs(dst, exist_ok=True); shutil.rmtree(first, ignore_errors=True)
-        subprocess.run(["rsync", "-rtRl", "--delete", "--exclude=/ports/*/build*", "--exclude=/ports/*/win.*", "--exclude=__pycache__", "--exclude=.git"] + [x for x in parts.split() if os.path.exists(os.path.join(src, x))] + [dst + "/"], cwd=src, check=True)
+        if not os.path.isdir(src) and not (LINUX and os.path.isdir(dst)): sys.exit("no such tree: " + src)
+        if not os.path.isdir(src):              # (the Pi has a copy of the copy)
+            if os.path.isdir(first): subprocess.run(["rsync", "-rt", first + "/", dst + "/"], check=True)
+        else:
+            os.makedirs(dst, exist_ok=True); shutil.rmtree(first, ignore_errors=True)
+            subprocess.run(["rsync", "-rtRl", "--delete", "--exclude=/ports/*/build*", "--exclude=/ports/*/win.*", "--exclude=__pycache__", "--exclude=.git"] + [x for x in parts.split() if os.path.exists(os.path.join(src, x))] + [dst + "/"], cwd=src, check=True)
         shutil.copyfile(os.path.join(ROOT, "tools", "make_%s.py" % name), os.path.join(dst, "make.py"))
     elif KEEP and os.path.isdir(dst):
         if os.path.isdir(first): subprocess.run(["rsync", "-rt", first + "/", dst + "/"], check=True)

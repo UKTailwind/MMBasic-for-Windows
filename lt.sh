@@ -2,7 +2,7 @@
 # a test inside WSL, from Git Bash: lt.sh sync | lt.sh gold.py cmm2 -j 5 ... | lt.sh ct.py ... (test/'s scripts, on the program that bl.sh made)
 cd "$(dirname "$0")"
 if command -v wsl.exe >/dev/null && [ ! -d /mnt/c/Windows ]; then exec env MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu --exec bash "$(pwd -W | sed 's#^\([A-Za-z]\):#/mnt/\L\1#')/lt.sh" "$@"; fi
-T=~/mmb4l-build; export MMDROP=/mnt/d/Dropbox MMB4L=1 PYTHONPATH=$T/py MMCT=$T/mmbasic-conformance TEMP=/tmp SDL_AUDIODRIVER=${SDL_AUDIODRIVER-dummy}
+T=~/mmb4l-build; [ -d /mnt/d/Dropbox ] || export MMB_D=$T/d; export MMDROP=${MMB_D:-/mnt/d}/Dropbox MMB4L=1 PYTHONPATH=$T/py MMCT=$T/mmbasic-conformance TEMP=/tmp SDL_AUDIODRIVER=${SDL_AUDIODRIVER-dummy}
 unset DISPLAY WAYLAND_DISPLAY PULSE_SERVER XDG_RUNTIME_DIR      # (never a window on the desktop, nor a sound)
 if [ "$1" = sync ]; then
   mkdir -p $T/py $T/CMM2V1.5

@@ -21,8 +21,16 @@ for k in m7 m0; do arm-none-eabi-objcopy -O binary /tmp/csub_$k.elf $T/$k.bin; a
 """ % (wsl(HERE), wsl(TMP))
 open(os.path.join(TMP, "link.ld"), "w", newline="\n").write("SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) } ASSERT(SIZEOF(.data) == 0, \"a CSUB has no variables\") /DISCARD/ : { *(.ARM.*) *(.comment) *(.bss*) } }\n")
 open(os.path.join(TMP, "go.sh"), "w", newline="\n").write(SH)
-r = subprocess.run(WSL + ["bash", wsl(TMP) + "/go.sh"], capture_output=True, text=True)
-if r.returncode: sys.exit(r.stdout + r.stderr)
+KEPT = os.path.join(HERE, "native-linux", "csub"); WANT = [k + e for k in ("m7", "m0") for e in (".bin", ".sym")]; KEY = hashlib.md5(open(os.path.join(HERE, "csub_arm.c"), "rb").read().replace(b"\r", b"")).hexdigest()
+if os.name != "nt" and not shutil.which("arm-none-eabi-gcc"):           # (the Pi has no such compiler: what a run on the PC kept, if it is of this csub_arm.c)
+    if not os.path.exists(KEPT + "/" + KEY): sys.exit("no arm-none-eabi-gcc here, and none of its work in " + KEPT)
+    for f in WANT: shutil.copy(os.path.join(KEPT, f), TMP)
+else:
+    r = subprocess.run(WSL + ["bash", wsl(TMP) + "/go.sh"], capture_output=True, text=True)
+    if r.returncode: sys.exit(r.stdout + r.stderr)
+    if os.name != "nt":
+        shutil.rmtree(KEPT, ignore_errors=True); os.makedirs(KEPT); open(KEPT + "/" + KEY, "w").close()
+        for f in WANT: shutil.copy(os.path.join(TMP, f), KEPT)
 code, sym = {}, {}
 for k in ("m7", "m0"):
     b = open(os.path.join(TMP, k + ".bin"), "rb").read(); b += b"\0" * (-len(b) % 4); code[k] = struct.unpack("<%dI" % (len(b) // 4), b)

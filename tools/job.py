@@ -19,4 +19,4 @@ else:
 WSL = ["wsl.exe", "-d", "Ubuntu", "--"] if os.name == "nt" else []       # before a command of Linux's
 def wsl(p):                                     # a path as Linux has it
     p = os.path.abspath(p); return "/mnt/" + p[0].lower() + p[2:].replace("\\", "/") if os.name == "nt" else p
-def drive(p): return "/mnt/d" + p[2:] if os.name != "nt" and p[:2] == "D:" else p       # (this PC's own, in WSL)
+def drive(p): return os.environ.get("MMB_D", "/mnt/d") + p[2:] if os.name != "nt" and p[:2] == "D:" else p       # (this PC's own, in WSL; the Pi has a copy of what the tests want, in MMB_D)
