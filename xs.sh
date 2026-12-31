@@ -1,0 +1,8 @@
+#!/bin/bash
+# tools/xshot.py inside WSL, from Git Bash; the pictures come to ../xs/
+cd "$(dirname "$0")"
+if command -v wsl.exe >/dev/null && [ ! -d /mnt/c/Windows ]; then exec env MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu --exec bash "$(pwd -W | sed 's#^\([A-Za-z]\):#/mnt/\L\1#')/xs.sh" "$@"; fi
+H=$(pwd); mkdir -p ../xs; rm -f /tmp/mmb4w/*.png; rsync -rt tools test ~/mmb4l-build/src/; [ -f ~/mmb4l-build/mmbasic ] || true; unset DISPLAY WAYLAND_DISPLAY PULSE_SERVER XDG_RUNTIME_DIR; export TEMP=/tmp MMEXE=${MMEXE:-$(ls -t ~/mmb4l-build/*/mmbasic | head -1)}
+cd ~/mmb4l-build/src
+# (WSL's own desktop has the folder of X's sockets, read-only: the hidden screens get one of their own, which only this sees)
+unshare -rm bash -c 'mount -t tmpfs -o mode=1777 none /tmp/.X11-unix; exec python3 ${XS:-tools/xshot.py} "$@"' x "$@"; r=$?; cp /tmp/mmb4w/*.png $H/../xs/ 2>/dev/null; exit $r

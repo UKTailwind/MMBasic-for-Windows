@@ -22,7 +22,9 @@ DEF = "-D_GNU_SOURCE -DUSE_HAL_DRIVER -DSTM32H743xx -DDRFLAC_NO_SIMD -DDR_MP3_NO
 # as errors: what a 64-bit build would otherwise only show by going wrong. (int64_t is a long here and a long long in the source: the same thing)
 WARN = "-w -Werror=implicit-function-declaration -Werror=int-conversion -Werror=return-type -Wno-incompatible-pointer-types".split()
 CORE = ["-std=gnu11", OPT] + WARN
-LAYER = ARCH + ["-D_GNU_SOURCE", "-fno-common", "-std=gnu11", OPT, "-Wall", "-Wno-unused-but-set-variable", "-Wno-pointer-to-int-cast", "-Wno-int-to-pointer-cast", "-Wno-misleading-indentation", "-Wno-unused-result", "-Ilin", "-Iwin"]
+SDLC = os.environ.get("MMB_SDL", "/usr") + "/bin/sdl2-config"       # (the SDL that a release is built with has a folder of its own)
+def sdl(*a): return subprocess.run([SDLC] + list(a), capture_output=True, text=True, check=True).stdout.split()
+LAYER = ARCH + sdl("--cflags") + ["-D_GNU_SOURCE", "-fno-common", "-std=gnu11", OPT, "-Wall", "-Wno-unused-but-set-variable", "-Wno-pointer-to-int-cast", "-Wno-int-to-pointer-cast", "-Wno-misleading-indentation", "-Wno-unused-result", "-Ilin", "-Iwin"]
 CXX = ["-std=gnu++17", OPT, "-w", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics"]
 import win_sources as S
 MAXE = 6
@@ -124,7 +126,8 @@ def generated():
     n = "/* made by build.py: files that are in the exe, by their names on drive A: */\nstatic const struct { const char *path; int id; } OwnFiles[] = {\n" + "".join('    {"%s", %d},\n' % (f[4:], 100 + i) for i, f in enumerate(fs))
     n += "".join('    {"/%s/%s.%s", 0},\n' % (x, x, "app" if x == "printer" else "mod") for x in OWNS) + "    {0, 0}\n};\n"
     s = "/* made by build_linux.py: the files that are in the program (lin/os.c, OsResource) */\n        .section .note.GNU-stack,\"\",%progbits\n        .section .rodata\n        .balign 16\n        .globl OwnData\nOwnData:\n"
-    s += "".join("        .quad %d, f%d, e%d - f%d\n" % (100 + i, i, i, i) for i in range(len(fs))) + "        .quad 0, 0, 0\n"
+    s += "".join("        .quad %d, f%d, e%d - f%d\n" % (100 + i, i, i, i) for i in range(len(fs))) + "        .quad 1, icon, 16384\n        .quad 0, 0, 0\n"
+    s += '        .balign 16\nicon:   .incbin "%s"\n' % os.path.abspath("lin/icon64.argb")
     s += "".join('        .balign 16\nf%d:     .incbin "%s"\ne%d:     .byte 0\n' % (i, os.path.abspath(f), i) for i, f in enumerate(fs))
     for p, t in (("win/builtin.h", h), ("win/ownfiles.h", n), (B + "/data.S", s)):
         if not os.path.exists(p) or open(p, newline="").read().replace("\r\n", "\n") != t: open(p, "w", newline="\n").write(t)
@@ -177,5 +180,5 @@ def link(objs):
         print("\n".join(l for l in r.stderr.splitlines() if "undefined" not in l and "in function" not in l and "more undefined" not in l)[:3000])
         return 1
     subprocess.run(["cp", exe, os.path.join(ROOT, "mmbasic")], check=True); print("mmbasic %d bytes" % os.path.getsize(exe)); return 0
-LIBS = ["-lm", "-lpthread", "-ldl"]
+LIBS = sdl("--static-libs" if "MMB_SDL" in os.environ else "--libs") + ["-lm", "-lpthread", "-ldl"]
 if __name__ == "__main__": sys.exit(main())

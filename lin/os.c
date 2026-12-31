@@ -88,7 +88,9 @@ void OsFatal(const char *msg) {
     _exit(3);
 }
 void OsExit(int code) { Stopped = 1; OsConsoleRestore(); _exit(code); }
+static int NoWindow;                            /* there is no desktop: as with -console */
 const char *OsOptionText(const char *name) {
+    if(NoWindow && !strcasecmp(name, "console")) return "";
     for(int i = 1; i < OsArgc; i++)
         if(OsArgv[i][0] == '-' && !strcasecmp(OsArgv[i] + 1, name)) return i + 1 < OsArgc && OsArgv[i + 1][0] != '-' ? OsArgv[i + 1] : "";
     return NULL;
@@ -496,6 +498,10 @@ int main(int argc, char **argv) {
     WinResetState();
     int win = !OsOptionText("console") || OsOptionText("window");
     if(win) OsWindowOpen();
+    if(win && !OsWindowThere()) {
+        if(!isatty(0) || !isatty(1)) OsFatal("There is no desktop to open a window on. In a terminal, MMBasic works without one.");
+        printf("There is no desktop to open a window on: MMBasic is in this terminal.\n"); fflush(stdout); NoWindow = 1; win = 0;
+    }
     OsSoundOpen(); OsSoundKeepOpen();
     OsConsoleStart();
     pthread_t t; sigset_t s;
