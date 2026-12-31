@@ -5,7 +5,7 @@ printed NAME.txt. About a minute. A crash, an exe that ends and the wrong words 
 import sys, os, re, shutil, threading, queue, time, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, ROOT + "/tools"); sys.dont_write_bytecode = True
 import shot
-a = sys.argv[1:]; EXE = ROOT + "/MMBasic.exe"
+a = sys.argv[1:]; EXE = ROOT + "/MMBasic.exe" if os.name == "nt" else shot.EXE
 if "-x" in a: i = a.index("-x"); EXE = a[i + 1]; del a[i:i + 2]
 Z = zipfile.ZipFile(a[0]); only = a[1].split(",") if len(a) > 1 else None; T = os.path.join(os.environ["TEMP"], "mmb4w", "pzip"); os.makedirs(T, exist_ok=True)
 # what is typed after CHDIR to the folder, and what must be printed ("" for a program with a screen of its own: running at the end is right)

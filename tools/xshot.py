@@ -48,6 +48,13 @@ class Run:
         e = s.p.communicate()[1].decode("utf-8", "replace")
         if e.strip(): print("     (it said: %s)" % e.strip()[-400:])
         if s.own: s.k.close()
+    h = property(lambda s: s)                   # (as tools/shot.py has it)
+KEY = {"ENTER": "Return", "ESC": "Escape", "UP": "Up", "DOWN": "Down", "LEFT": "Left", "RIGHT": "Right", "HOME": "Home", "END": "End", "DEL": "Delete", "BS": "BackSpace", "TAB": "Tab", "PGUP": "Prior", "PGDN": "Next", "SPACE": "space", "F4": 70}
+def shot(h, name): a = h.grab(); png(a, name); return a
+def typed(h, t):
+    for x in re.findall(r"\{(\w+)\}|([^{}]+)", t):
+        if x[0]: h.key(KEY.get(x[0], x[0]))
+        else: h.text(x[1])
 if __name__ == "__main__":
     a = sys.argv[1:]; size = "1920x1080"; args = []; out = "shot.png"
     while a and a[0] in ("-s", "-a", "-o"):

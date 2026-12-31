@@ -11,5 +11,5 @@ if [ "$1" = sync ]; then
   [ -d $T/py/serial ] || cp -r /mnt/c/Users/peter/AppData/Local/Python/pythoncore-3.14-64/Lib/site-packages/serial $T/py/
   wait; mkdir -p $T/mmbasic-conformance/results; exit
 fi
-rsync -rt --exclude=__pycache__ --exclude=/test/native test tools $T/src/; [ -d apps-linux ] && rsync -rt apps-linux $T/src/
+rsync -rt --exclude=__pycache__ --exclude=/test/native --exclude=/tools/shot.py test tools $T/src/; [ -d apps-linux ] && rsync -rt apps-linux $T/src/
 f=$1; shift; cd $T/src && exec python3 test/$f "$@"
