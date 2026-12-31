@@ -9,11 +9,11 @@ class Desk:
     """one hidden screen"""
     one = threading.Lock(); num = random.randrange(100, 9000)
     def __init__(s, size="1920x1080"):
-        for i in range(20):                     # (a number of its own: one that is closing takes the socket of the next with that number away)
+        for i in range(20):                     # (its whole line is read: it ends if the pipe is closed between the number and the line's end)
             with Desk.one: Desk.num += 1; k = Desk.num
             s.dir = tempfile.mkdtemp(prefix="xv", dir=T); r, w = os.pipe()
             s.p = tie(subprocess.Popen(["Xvfb", ":%d" % k, "-displayfd", str(w), "-screen", "0", size + "x24", "-fbdir", s.dir, "-nolisten", "tcp", "+extension", "XTEST"], pass_fds=[w], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-            os.close(w); n = os.read(r, 20).decode().strip(); s.d = ":" + n; os.close(r); s.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "PULSE_SERVER", "XDG_RUNTIME_DIR")} | {"DISPLAY": s.d, "SDL_VIDEODRIVER": "x11", "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
+            os.close(w); n = open(r, closefd=False).readline().strip(); s.d = ":" + n; os.close(r); s.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "PULSE_SERVER", "XDG_RUNTIME_DIR")} | {"DISPLAY": s.d, "SDL_VIDEODRIVER": "x11", "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
             if n: break
             s.p.wait(); shutil.rmtree(s.dir, ignore_errors=True)
         if not n: raise RuntimeError("no hidden screen")
