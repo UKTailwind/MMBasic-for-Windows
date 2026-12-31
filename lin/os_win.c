@@ -277,7 +277,11 @@ static void CardOpen(void) {
 /* ---- the window's size ---- */
 static int Limit(int x, int lo, int hi) { if(x > hi) x = hi; return x < lo ? lo : x; }
 static int Border[4], Bordered; static uint64_t SetAt;      /* its title and edges: top, left, bottom, right; when its size was last set here */
-static void Borders(void) { Bordered = !SDL_GetWindowBordersSize(Win, &Border[0], &Border[1], &Border[2], &Border[3]); if(!Bordered) Border[0] = 40, Border[1] = Border[2] = Border[3] = 4; }
+static void Borders(void) {                      /* (all of them 0: not known, before the window is there and with some desktops) */
+    Bordered = !SDL_GetWindowBordersSize(Win, &Border[0], &Border[1], &Border[2], &Border[3]) && (Border[0] | Border[1] | Border[2] | Border[3]);
+    if(!Bordered) Border[0] = 40, Border[1] = Border[2] = Border[3] = 4;
+}
+static uint64_t Left;                           /* full screen was left then: in a moment the window gets the size of the picture that there is now */
 static void SizeFor(int natw, int nath) {       /* the largest whole number of times at which the window, its title and the desktop's bars all show; else made just small enough */
     SDL_Rect u = {0, 0, 1024, 768}; int d = SDL_GetWindowDisplayIndex(Win), tw, th, w, h, x, y, ow, oh; const char *t = OsOptionText("monitor");
     if(Bare) return;
@@ -313,6 +317,7 @@ static void SetFull(int on) {
     if(on == FullScreen || Bare) return;
     FullScreen = on; SetAt = Ms();
     if(SDL_SetWindowFullscreen(Win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0)) { OsLog("full screen: %s", SDL_GetError()); FullScreen = !on; }
+    Left = on ? 0 : Ms();
     Redraw = 1;
 }
 /* ---- what the interrupt asks of the window ---- */
@@ -492,6 +497,7 @@ static void Close(void) { const char *q = OsCloseQuestion(); if(!q || Question(q
 
 /* ---- the events ---- */
 static void KeyEvent(const SDL_KeyboardEvent *k) {
+    if(OsOptionText("testkeys")) OsLog("key %d %X sym %X mods %X", k->type == SDL_KEYDOWN, k->keysym.scancode, k->keysym.sym, Mods);
     int on = k->type == SDL_KEYDOWN, u = k->keysym.scancode, s = k->keysym.sym, ctrl, shift, alt;
     if(k->repeat || !((u >= 4 && u <= 0x65) || (u >= 0xE0 && u <= 0xE7))) return;         /* (MMBasic has its own repeats) */
     if(on) KeysCheck();
@@ -589,7 +595,7 @@ void OsWindowOpen(void) {                       /* in the first thread, before M
     if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) { OsLog("no window: %s", SDL_GetError()); return; }
     const char *drv = SDL_GetCurrentVideoDriver(); OsLog("the window is by SDL %d.%d.%d, %s", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL, drv);
     Bare = !strcasecmp(drv, "kmsdrm") || !strcasecmp(drv, "rpi");
-    AskEvent = SDL_RegisterEvents(1);
+    AskEvent = SDL_RegisterEvents(1); OsXOpen();
     if((kept = PlaceAsKept(&x, &y, &w, &ht)) == 4 && w > 100 && ht > 100) Sized = 1; else w = 800, ht = 600;
     SDL_Window *win = SDL_CreateWindow("MMBasic", kept ? x - w / 2 : SDL_WINDOWPOS_CENTERED, kept ? y - ht / 2 : SDL_WINDOWPOS_CENTERED, w, ht, SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | (Bare ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if(!win) { OsLog("no window: %s", SDL_GetError()); SDL_QuitSubSystem(SDL_INIT_VIDEO); return; }
@@ -609,8 +615,9 @@ void OsWindowRun(void) {
         if(SDL_WaitEventTimeout(&e, wait)) do { if(e.type == AskEvent) Pushed = 0; else Event(&e); } while(SDL_PollEvent(&e));
         DoAsked();
         if(Locks() != LocksWere && Active) Report();
+        if(Left && Ms() - Left > 300) { Left = 0; if(!Sized && !FullScreen && !(SDL_GetWindowFlags(Win) & SDL_WINDOW_MAXIMIZED)) SizeFor(NatW, NatH); }
         if(Ms() - second >= 1000) { second = Ms(); EachSecond(); }
         if(FrameNew || Redraw || Card) DrawIt();
-        wait = OsPadTick();
+        wait = OsPadTick(); if(Left && wait > 50) wait = 50;
     }
 }

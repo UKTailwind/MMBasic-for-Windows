@@ -11,7 +11,9 @@ class Desk:
         s.dir = tempfile.mkdtemp(prefix="xv", dir=T); r, w = os.pipe()
         s.p = tie(subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", size + "x24", "-fbdir", s.dir, "-nolisten", "tcp", "+extension", "XTEST"], pass_fds=[w], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         os.close(w); s.d = ":" + os.read(r, 20).decode().strip(); os.close(r); s.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "PULSE_SERVER", "XDG_RUNTIME_DIR")} | {"DISPLAY": s.d, "SDL_VIDEODRIVER": "x11", "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
-    def do(s, *a): return subprocess.run(["xdotool"] + [str(x) for x in a], env=s.env, capture_output=True, text=True).stdout
+    def do(s, *a):
+        try: return subprocess.run(["xdotool"] + [str(x) for x in a], env=s.env, capture_output=True, text=True, timeout=6).stdout
+        except subprocess.TimeoutExpired: print("     (xdotool %s: no end)" % " ".join(map(str, a))); return ""
     def grab(s):
         b = open(s.dir + "/Xvfb_screen0", "rb").read(); h = struct.unpack(">25I", b[:100]); at = h[0] + h[19] * 12
         return np.frombuffer(b, np.uint8, h[12] * h[5], at).reshape(h[5], h[12])[:, :h[4] * 4].reshape(h[5], h[4], 4)[:, :, 2::-1]
@@ -30,7 +32,7 @@ class Run:
             if s.w: break
             time.sleep(.05)
         s.k.do("windowfocus", "--sync", s.w)
-    def read(s, t=5): return s.c.read(t)
+    def read(s, t=5, until=b"> "): return s.c.read(t, until)
     def send(s, x): s.c.send(x + "\r")
     def cmd(s, x, t=5): s.send(x); return s.read(t)
     def place(s): g = dict(l.split("=") for l in s.k.do("getwindowgeometry", "--shell", s.w).split() if "=" in l); return [int(g[k]) for k in ("X", "Y", "WIDTH", "HEIGHT")]
@@ -43,7 +45,8 @@ class Run:
         try: s.c.s.close()
         except OSError: pass
         if s.p.poll() is None: s.p.kill()
-        s.p.communicate()
+        e = s.p.communicate()[1].decode("utf-8", "replace")
+        if e.strip(): print("     (it said: %s)" % e.strip()[-400:])
         if s.own: s.k.close()
 if __name__ == "__main__":
     a = sys.argv[1:]; size = "1920x1080"; args = []; out = "shot.png"

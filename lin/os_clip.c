@@ -33,9 +33,19 @@ static Png Encode(const uint32_t *px, int w, int h) {       /* not made smaller 
     return r;
 }
 #define F(name) static __typeof__(X##name) *p##name;
-#define ALL F(OpenDisplay) F(CloseDisplay) F(CreateSimpleWindow) F(InternAtom) F(SetSelectionOwner) F(GetSelectionOwner) F(NextEvent) F(ChangeProperty) F(SendEvent) F(Flush) F(DefaultRootWindow)
+#define ALL F(SetErrorHandler) F(OpenDisplay) F(CloseDisplay) F(CreateSimpleWindow) F(InternAtom) F(SetSelectionOwner) F(GetSelectionOwner) F(NextEvent) F(ChangeProperty) F(SendEvent) F(Flush) F(DefaultRootWindow)
 ALL
 #undef F
+static void *Lib;
+static int Wrong(Display *d, XErrorEvent *e) { (void)d; OsLog("X: error %d, request %d", e->error_code, e->request_code); return 0; }
+void OsXOpen(void) {                            /* X ends a program at its first mistake, also when another program's window has gone before it had its answer: not this one */
+    const char *drv = SDL_GetCurrentVideoDriver();
+    if(!drv || strcmp(drv, "x11") || (Lib = dlopen("libX11.so.6", RTLD_NOW)) == NULL) return;
+#define F(name) if((p##name = (__typeof__(p##name))dlsym(Lib, "X" #name)) == NULL) { Lib = NULL; return; }
+    ALL
+#undef F
+    pSetErrorHandler(Wrong);
+}
 static void *Serve(void *arg) {                 /* till another program has the clipboard */
     Png g = *(Png *)arg; free(arg);
     Display *d = pOpenDisplay(NULL); XEvent e;
@@ -58,15 +68,10 @@ static void *Serve(void *arg) {                 /* till another program has the 
     return NULL;
 }
 void OsClipPicture(uint32_t *px, int w, int h) {
-    static void *lib; Png *g = malloc(sizeof(Png)); const char *drv = SDL_GetCurrentVideoDriver();
-    if(!lib && (lib = dlopen("libX11.so.6", RTLD_NOW)) != NULL) {
-#define F(name) p##name = (__typeof__(p##name))dlsym(lib, "X" #name);
-        ALL
-#undef F
-    }
+    Png *g = malloc(sizeof(Png));
     if(g) *g = Encode(px, w, h);
     free(px);
-    if(!g || !g->b || !lib || !drv || strcmp(drv, "x11")) { OsLog("the picture cannot be copied here"); if(g) free(g->b); free(g); return; }
+    if(!g || !g->b || !Lib) { OsLog("the picture cannot be copied here"); if(g) free(g->b); free(g); return; }
     OsLog("picture copied: %d x %d", w, h);
     OsThread(Serve, g);
 }

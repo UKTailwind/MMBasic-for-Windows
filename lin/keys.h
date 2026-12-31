@@ -4,6 +4,7 @@
 #include <stdint.h>
 void KeysMake(void);                            /* os_keys.c: what each key gives with this PC's layout, all of it asked again */
 void KeysCheck(void);                           /* ... if another of its layouts has been chosen */
+void OsXOpen(void);                             /* os_clip.c: at the start */
 void OsClipPicture(uint32_t *px, int w, int h); /* os_clip.c: takes px, from malloc */
 void OsPadOpen(void);                           /* os_pad.c, all in the window's thread */
 void OsPadEvent(const union SDL_Event *e);
