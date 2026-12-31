@@ -177,7 +177,7 @@ PATCHES = {
         ("sub", "spec[3] >= '0' + CDC_FIRST_COM && spec[3] < '0' + CDC_FIRST_COM + CDC_PORTS", "ComNumber(spec)"),
         ("sub", "int comnbr = spec[3] - '0', idx", "int comnbr = ComNumber(spec), idx"),
         ("sub", "spec[3] == '0' + BT_COM", "spec[3] == 1"),
-        ("sub", "error(\"No USB serial device for COM%\", ComShown(comnbr));", "error(\"COM% not found\", comnbr);"),
+        ("sub", "error(\"No USB serial device for COM%\", ComShown(comnbr));", "error(\"COM% $\", comnbr, WinComNone(comnbr));"),
         ("sub", "static const char *CdcLineSetup(int idx, xfer_result_t *res) {\n", "static const char *CdcLineSetup(int idx, xfer_result_t *res) {\n\tconst char *why = WinComSetup(idx);\n\t*res = XFER_RESULT_SUCCESS;\n\tif(1) return why;\n"),
         ("re", r"strcpy\(m, \"COM\"\);\n\s*IntToStr\(m \+ strlen\(m\), ComShown\(comnbr\), 10\);\n\s*strcat\(m, \": the USB device did not accept \"\);\n[^\n]*\n[^\n]*\n", "strcpy(m, refused);\n"),
         ("re", r"if\(tuh_cdc_mounted\(idx\)\) \{\n\s*tuh_cdc_rx_enable\(idx, false\);[^}]*\}", "WinComClose(idx);"),

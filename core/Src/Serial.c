@@ -751,7 +751,7 @@ void OPTSIZE SerialOpen(char *spec) {
 		char m[64];
 		if(p->open) error("Already open");
 		if(oc || de || inv) error("Not available on COM%", ComShown(comnbr));
-		if(!tuh_cdc_mounted(idx)) error("COM% not found", comnbr);
+		if(!tuh_cdc_mounted(idx)) error("COM% $", comnbr, WinComNone(comnbr));
 		p->buf_size = bufsize;
 		p->interrupt = interrupt;
 		p->ilevel = ilevel;

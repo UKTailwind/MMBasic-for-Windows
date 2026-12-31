@@ -67,6 +67,7 @@ WIN_PIN_WORDS(X)                                /* (the commands and functions t
 #undef X
 struct s_PinDef; struct s_PinDef *WinPinDef(const struct s_PinDef *def);
 int64_t WinPinNow(int pin);
+const char *WinComNone(int n);                  /* com.c */
 int WinI2c(void *h, int *held, uint16_t addr8, uint8_t *buf, int n, int rd, int hold, uint32_t timeout);
 void WinI2cRelease(void *h, int *held);
 extern int WinSpiHz;
