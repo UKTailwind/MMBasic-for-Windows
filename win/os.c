@@ -424,6 +424,35 @@ static int LowDone(CONTEXT *c, int isr) {
     return 1;
 }
 int WinCSubFault(int isr, const unsigned long long *regs, uint32_t at, int write); void WinCSubFaulted(void);
+/* Windows tells of every exception first, also of those that a DLL throws and catches itself (those of Windows and of the graphics cards are often written in C++):
+   only a fault of the processor's own is one here */
+static int IsFault(DWORD code) {
+    switch(code) {
+        case EXCEPTION_ACCESS_VIOLATION: case EXCEPTION_IN_PAGE_ERROR: case EXCEPTION_ILLEGAL_INSTRUCTION: case EXCEPTION_PRIV_INSTRUCTION: case EXCEPTION_STACK_OVERFLOW:
+        case EXCEPTION_GUARD_PAGE: case EXCEPTION_DATATYPE_MISALIGNMENT: case EXCEPTION_ARRAY_BOUNDS_EXCEEDED: case EXCEPTION_INT_DIVIDE_BY_ZERO: case EXCEPTION_INT_OVERFLOW:
+        case EXCEPTION_FLT_DENORMAL_OPERAND: case EXCEPTION_FLT_DIVIDE_BY_ZERO: case EXCEPTION_FLT_INEXACT_RESULT: case EXCEPTION_FLT_INVALID_OPERATION:
+        case EXCEPTION_FLT_OVERFLOW: case EXCEPTION_FLT_STACK_CHECK: case EXCEPTION_FLT_UNDERFLOW: return 1;
+    }
+    return 0;
+}
+static HMODULE ModuleAt(DWORD64 at) {
+    HMODULE m = NULL;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)(uintptr_t)at, &m);
+    return m;
+}
+static int Where(EXCEPTION_RECORD *r, DWORD64 rip, char *m) {       /* " in NAME.dll+1234": for C++'s, the DLL that threw it */
+    WCHAR w[600] = L"", *b; int cpp = r->ExceptionCode == 0xE06D7363u && r->NumberParameters >= 4;
+    HMODULE h = cpp ? (HMODULE)(uintptr_t)r->ExceptionInformation[3] : ModuleAt(rip);
+    if(!h || !GetModuleFileNameW(h, w, 599)) return 0;
+    b = wcsrchr(w, L'\\'); b = b ? b + 1 : w; b[60] = 0;
+    return cpp ? sprintf(m, " thrown by %ls", b) : sprintf(m, " in %ls+%llX", b, (unsigned long long)(rip - (uintptr_t)h));
+}
+static LONG WINAPI NobodyTook(EXCEPTION_POINTERS *e) {              /* one that no DLL caught */
+    char m[300]; int n = sprintf(m, "fault %08lX at %08llX", e->ExceptionRecord->ExceptionCode, e->ContextRecord->Rip);
+    Where(e->ExceptionRecord, e->ContextRecord->Rip, m + n);
+    OsFatal(m);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
 static LONG WINAPI Fault(EXCEPTION_POINTERS *e) {
     static volatile LONG once; char m[1200]; int n, isr = GetCurrentThreadId() == InterruptId;
     DWORD code = e->ExceptionRecord->ExceptionCode;
@@ -431,7 +460,14 @@ static LONG WINAPI Fault(EXCEPTION_POINTERS *e) {
     if(code == EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->ExceptionInformation[0] < 2 && e->ExceptionRecord->ExceptionInformation[1] < 0x10000 && e->ContextRecord->Rip >= 0x10000 &&
        WinAppRuns(e->ContextRecord->Rsp, isr) && LowMemory(e->ContextRecord, (uint32_t)e->ExceptionRecord->ExceptionInformation[1], isr)) return EXCEPTION_CONTINUE_EXECUTION;
     if(code == EXCEPTION_GUARD_PAGE && WinAppGuard() && e->ContextRecord->Rsp > WinAppGuard() + 0x20000ull && WinAppRuns(e->ContextRecord->Rsp, isr)) return EXCEPTION_CONTINUE_EXECUTION;       /* (a program that fills its own stack with a pattern: not a full one) */
-    if(code < 0xC0000000u && code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_GUARD_PAGE) return EXCEPTION_CONTINUE_SEARCH;
+    if(!IsFault(code) || (!isr && GetCurrentThreadId() != MainId && ModuleAt(e->ContextRecord->Rip) != GetModuleHandleW(NULL) && e->ContextRecord->Rip >= 0x100000000ull)) {
+        static volatile LONG told;                                  /* a DLL's own, on a thread that runs no BASIC: it may be caught there, else NobodyTook */
+        if(Log && code >= 0xC0000000u && InterlockedIncrement(&told) <= 20) {
+            char w[200] = ""; Where(e->ExceptionRecord, e->ContextRecord->Rip, w);
+            OsLog("exception %08lX at %08llX%s: left to who raised it", code, e->ContextRecord->Rip, w);
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     if((code == EXCEPTION_INT_DIVIDE_BY_ZERO || code == EXCEPTION_INT_OVERFLOW) && Divide(e->ContextRecord)) return EXCEPTION_CONTINUE_EXECUTION;
     if(code == EXCEPTION_ACCESS_VIOLATION && (isr || GetCurrentThreadId() == MainId) &&             /* a CSUB's wild address: a BASIC error (csub.c), and MMBasic goes on */
        WinCSubFault(isr, &e->ContextRecord->Rax, (uint32_t)e->ExceptionRecord->ExceptionInformation[1], e->ExceptionRecord->ExceptionInformation[0] == 1)) {
@@ -442,6 +478,7 @@ static LONG WINAPI Fault(EXCEPTION_POINTERS *e) {
     WinPrimask = 1;
     CONTEXT *c = e->ContextRecord;
     n = sprintf(m, "fault %08lX at %08llX", code, c->Rip);
+    if(!isr) n += Where(e->ExceptionRecord, c->Rip, m + n);         /* (the interpreter is stopped while the interrupt thread runs, and may have the loader's lock) */
     if(code == EXCEPTION_GUARD_PAGE) n += sprintf(m + n, " (a stack is full)");
     if(code == EXCEPTION_ACCESS_VIOLATION) n += sprintf(m + n, " %s %llX", e->ExceptionRecord->ExceptionInformation[0] ? "writing" : "reading", (unsigned long long)e->ExceptionRecord->ExceptionInformation[1]);
     n += sprintf(m + n, "%s\n rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rsp %llx rbp %llx r8 %llx r9 %llx\n calls:", isr ? " (interrupt)" : "",
@@ -477,6 +514,16 @@ static LONG WINAPI Fault(EXCEPTION_POINTERS *e) {
     } else SendTo(c, Crashed);
     return EXCEPTION_CONTINUE_EXECUTION;
 }
+/* -testfault throw: a C++ exception that is thrown and caught as within a DLL of Windows or of a graphics card, to try what follows one */
+static LONG WINAPI Caught(EXCEPTION_POINTERS *e) { return e->ExceptionRecord->ExceptionCode == 0xE06D7363u ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH; }
+void OsThrowTest(void) {
+    const char *t = OsOptionText("testfault");
+    if(!t || strcmp(t, "throw")) return;
+    void *h = AddVectoredExceptionHandler(0, Caught); ULONG_PTR a[4] = {0x19930520, 0, 0, (ULONG_PTR)GetModuleHandleW(L"kernel32.dll")};
+    RaiseException(0xE06D7363u, 0, 4, a);
+    RemoveVectoredExceptionHandler(h);
+    OsLog("a thrown exception was caught, and this went on");
+}
 static DWORD WINAPI Interpreter(void *arg) {
     (void)arg;
     WinRunOn(Boot, (void *)(uintptr_t)(STACK_BASE + STACK_SIZE - 64), (void *)(uintptr_t)STACK_BASE);
@@ -495,11 +542,12 @@ int OsMain(void) {
     QueryPerformanceFrequency(&QpcFreq); QueryPerformanceCounter(&QpcStart);
     const char *lg = OsOptionText("log");
     if(lg) Log = fopen(*lg ? lg : "mmbasic.log", "a");
-    if(OsOptionText("testfault")) TestFault = 3000;
+    if(OsOptionText("testfault") && strcmp(OsOptionText("testfault"), "throw")) TestFault = 3000;
     MemoryMap();
     CoreSections();
     Scrap = OsAlloc(SCRAP);
     AddVectoredExceptionHandler(1, Fault);
+    SetUnhandledExceptionFilter(NobodyTook);
     TickEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
     { extern void NetInit(void); NetInit(); }
     WinResetState();

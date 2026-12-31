@@ -457,6 +457,7 @@ They come before the program's name, if there is one.
 | `-port n` | the serial console is a telnet port on this PC |
 | `-local` | only programs on this PC can reach its servers, and the firewall does not ask |
 | `-background` | the window does not come to the front. Pasting is off |
+| `-direct2d` | the graphics card draws the window. It can take less of the processor's time with a large window. If Direct2D does not start, MMBasic draws as usual |
 | `-wav file` | the sound is written to a file too |
 | `-log file` | notes for finding faults |
 

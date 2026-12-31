@@ -23,7 +23,7 @@ The layer gives the CMM2's code what it expects to find:
 
 | Files | |
 |---|---|
-| `os*.c`, `os*.cpp`, `os.h` | all that calls Windows: memory, threads, the window (Direct2D), sound (WASAPI), pads, files, COM ports, sockets, the console. `os_dll.c` loads the few DLLs that Windows would look for beside the exe first, from Windows' own folder only: do not link them |
+| `os*.c`, `os*.cpp`, `os.h` | all that calls Windows: memory, threads, the window (its picture is made at the window's size and shown with GDI, or with `-direct2d` by the graphics card), sound (WASAPI), pads, files, COM ports, sockets, the console. `os_dll.c` loads the few DLLs that Windows would look for beside the exe first, from Windows' own folder only: do not link them |
 | `hal.c`, `board.c`, `cpu.*`, `stubs.*` | the chip: the timers, the interrupts and their priorities, "interrupts off", the registers that the core reads, the flash |
 | `display.c` | the display chip: each frame made from the pages in their own colour depth, the layers and the colour table |
 | `sound.c`, `input.c`, `pad.c`, `com.c`, `fat.c`, `lwip.c` | the sound output, keyboard and mouse, gamepads, USB serial, FatFs's calls and lwIP's calls |
@@ -129,6 +129,7 @@ written on: look at the first lines of a script.
 | `test/arm.py -n 300` | the ARM interpreter against QEMU's (`qemu-arm` in WSL): 196 kinds of instruction with made-up numbers, bit for bit, in three ways | 825,600 runs in each, 0 wrong |
 | `test/csub.py` | CSUBs, compiled for the test (`test/csub_arm.c`): every entry of the tables, interrupts, threads, errors, CTRL-C, the library, LARGE, PicoMite mode | 109 right, 0 wrong |
 | `test/limits.py` | the CMM2's limits, and LARGE | 0 wrong |
+| `test/draw.py` | the window's picture at every size against the program's own, and a DLL's own exceptions left to it | 0 wrong |
 | `test/wcmd.py`, `test/window.py` | the words that only Windows has; the window | 0 wrong |
 | `test/mouse.py` | a game's mouse, with the PC's own pointer: leave the mouse alone for half a minute | every move counted |
 | `test/programs.py` | the CMM2 repo's games, demos and other programs, with pictures | read it: programs.lst says what to expect |

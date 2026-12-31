@@ -1,4 +1,4 @@
-/* The window: the picture drawn with Direct2D, the keyboard, the mouse, the clipboard, full screen. Three threads touch
+/* The window: the picture, the keyboard, the mouse, the clipboard, full screen. Three threads touch
    it: the program's first thread has the window and its messages, one draws, and the interrupt thread hands over each
    frame (OsFrameBegin, OsFrameEnd) and takes what was typed (OsInputGet). */
 #define UNICODE
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <emmintrin.h>
 extern "C" {
 #include "os.h"
 }
@@ -42,13 +43,23 @@ static inline uint32_t Over4444(uint32_t back, uint32_t p) {
     for(int s = 16, q = 8; s >= 0; s -= 8, q -= 4) o |= (((p >> q & 15) * 17 * a + (back >> s & 255) * (15 - a)) / 15) << s;
     return o;
 }
-static bool Convert(int *w, int *h) {           /* the frame as 32-bit pixels; false: as it was */
+/* the rows of a frame that differ from the one before, y0 to y1 - 1 */
+static bool Rows(const OsFrame *f, const uint8_t *was, int *y0, int *y1) {
+    uint32_t n = f->kind == OSK_L8 ? f->w : f->kind == OSK_565 || f->kind == OSK_4444X2 ? f->w * 2 : f->w * 4, two = f->kind == OSK_4444X2 ? n * f->h : 0; int a = 0, b = f->h;
+    auto same = [&](int y) { uint32_t at = n * y; return !memcmp(was + at, f->raw + at, n) && (!two || !memcmp(was + two + at, f->raw + two + at, n)); };
+    while(a < b && same(a)) a++;
+    while(b > a && same(b - 1)) b--;
+    *y0 = a; *y1 = b;
+    return a < b;
+}
+static bool Convert(int *w, int *h, int *y0, int *y1) {     /* the frame as 32-bit pixels, and which of its rows are new; false: as it was */
     static uint32_t t565[65536]; static bool made;
     if(!made) { for(int i = 0; i < 65536; i++) t565[i] = Px565(i); made = true; }
     EnterCriticalSection(&FrameLock);
     OsFrame f = Next; bool ok = f.raw && f.w > 0 && f.h > 0;
     if(ok) {
-        ok = f.w != Last.w || f.h != Last.h || f.kind != Last.kind || f.bytes != Last.bytes || f.back != Last.back || memcmp(f.clut, Last.clut, sizeof(f.clut)) || OldSize < f.bytes || memcmp(Old, f.raw, f.bytes);
+        *y0 = 0; *y1 = f.h;
+        if(f.w == Last.w && f.h == Last.h && f.kind == Last.kind && f.bytes == Last.bytes && f.back == Last.back && !memcmp(f.clut, Last.clut, sizeof(f.clut)) && OldSize >= f.bytes) ok = Rows(&f, Old, y0, y1);
         if(ok) {
             uint8_t *t = Raw; uint32_t n = RawSize;     /* the two buffers change places: the next is copied over the old one */
             Raw = Old; RawSize = OldSize; Old = t; OldSize = n;
@@ -60,50 +71,136 @@ static bool Convert(int *w, int *h) {           /* the frame as 32-bit pixels; f
     if(!ok) return false;
     uint32_t n = (uint32_t)Last.w * Last.h;
     if(n > PixSize) { free(Pix); Pix = (uint32_t *)malloc(n * 4); PixSize = n; }
-    const uint8_t *p = Old; uint32_t *d = Pix;
-    if(Last.kind == OSK_L8) for(uint32_t i = 0; i < n; i++) d[i] = Last.clut[p[i]];
-    else if(Last.kind == OSK_565) { const uint16_t *q = (const uint16_t *)p; for(uint32_t i = 0; i < n; i++) d[i] = t565[q[i]]; }
+    const uint8_t *p = Old; uint32_t *d = Pix, from = (uint32_t)Last.w * *y0, to = (uint32_t)Last.w * *y1;
+    if(Last.kind == OSK_L8) for(uint32_t i = from; i < to; i++) d[i] = Last.clut[p[i]];
+    else if(Last.kind == OSK_565) { const uint16_t *q = (const uint16_t *)p; for(uint32_t i = from; i < to; i++) d[i] = t565[q[i]]; }
     else if(Last.kind == OSK_4444X2) {
         const uint16_t *a = (const uint16_t *)p, *b = a + n; uint32_t back = Last.back & 0xFFFFFF;
-        for(uint32_t i = 0; i < n; i++) d[i] = Over4444(Over4444(back, a[i]), b[i]);
-    } else memcpy(d, p, n * 4);
+        for(uint32_t i = from; i < to; i++) d[i] = Over4444(Over4444(back, a[i]), b[i]);
+    } else memcpy(d + from, p + from * 4, (size_t)(to - from) * 4);
     return true;
 }
 
 /* where the picture is in the window: as large as fits, its shape kept */
-static void Place(int cw, int ch, D2D1_RECT_F *r) {
+struct Rect { float left, top, right, bottom; };
+static void Place(int cw, int ch, Rect *r) {
     double s = fmin((double)cw / NatW, (double)ch / NatH);
     if(s >= 1 && s - floor(s) < 0.02) s = floor(s);
     double w = floor(NatW * s + 0.5), h = floor(NatH * s + 0.5), x = floor((cw - w) / 2), y = floor((ch - h) / 2);
-    *r = D2D1::RectF((float)x, (float)y, (float)(x + w), (float)(y + h));
+    r->left = (float)x; r->top = (float)y; r->right = (float)(x + w); r->bottom = (float)(y + h);
 }
-static DWORD WINAPI Draw(void *) {
+/* The picture is made the window's size here and given to Windows as it is, with nothing of the graphics card's driver: Direct2D, which did this until RC1 (now -direct2d),
+   ended the program at its start on one user's PC. This is fast enough: 3 ms a frame here for a window of 1920 x 1080 that changes all over. Enlarged, a pixel stays sharp: only
+   where one ends within a pixel of the screen are the two mixed. Made smaller, neighbours are mixed. Only the rows that changed are made and shown. */
+struct Step { int from; uint32_t part; };       /* for one of the screen's: which of the picture's, and how much of the next one, of 256 */
+static void Steps(Step *s, int n, int from) {
+    double k = (double)n / from;
+    for(int i = 0; i < n; i++) {
+        double p = (i + 0.5) / k - 0.5; int a = (int)floor(p); double f = p - a;
+        if(k > 1) f = fmin(1, fmax(0, (f - 0.5) * k + 0.5));
+        uint32_t t = (uint32_t)(f * 256 + 0.5);
+        if(t == 256) a++, t = 0;
+        if(a < 0) a = 0, t = 0;
+        if(a >= from - 1) a = from - 1, t = 0;
+        s[i].from = a; s[i].part = t;
+    }
+}
+static inline uint32_t Mix(uint32_t a, uint32_t b, uint32_t t) {
+    return ((((a & 0xFF00FF) * (256 - t) + (b & 0xFF00FF) * t) >> 8) & 0xFF00FF) | ((((a & 0xFF00) * (256 - t) + (b & 0xFF00) * t) >> 8) & 0xFF00);
+}
+static void MixRows(uint32_t *d, const uint32_t *p, const uint32_t *q, int n, uint32_t t) {     /* four pixels at a time, as every 64-bit processor can */
+    __m128i z = _mm_setzero_si128(), a = _mm_set1_epi16((short)(256 - t)), b = _mm_set1_epi16((short)t); int i = 0;
+    for(; i + 4 <= n; i += 4) {
+        __m128i x = _mm_loadu_si128((const __m128i *)(p + i)), y = _mm_loadu_si128((const __m128i *)(q + i));
+        __m128i l = _mm_srli_epi16(_mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(x, z), a), _mm_mullo_epi16(_mm_unpacklo_epi8(y, z), b)), 8);
+        __m128i h = _mm_srli_epi16(_mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(x, z), a), _mm_mullo_epi16(_mm_unpackhi_epi8(y, z), b)), 8);
+        _mm_storeu_si128((__m128i *)(d + i), _mm_packus_epi16(l, h));
+    }
+    for(; i < n; i++) d[i] = Mix(p[i], q[i], t);
+}
+struct Shown { HDC dc; HBITMAP bm; HGDIOBJ was; uint32_t *px, *row[2]; int have[2]; Step *x, *y; int *mixed, mixes, times, pw, ph, w, h; };
+static void ShownFree(Shown *v) {
+    if(v->bm) { SelectObject(v->dc, v->was); DeleteObject(v->bm); }
+    free(v->row[0]); free(v->row[1]); free(v->x); free(v->y); free(v->mixed); HDC d = v->dc; memset(v, 0, sizeof(*v)); v->dc = d;
+}
+static bool ShownFor(Shown *v, int pw, int ph, int w, int h) {
+    ShownFree(v);
+    BITMAPINFO b = {}; b.bmiHeader.biSize = sizeof(b.bmiHeader); b.bmiHeader.biWidth = pw; b.bmiHeader.biHeight = -ph; b.bmiHeader.biPlanes = 1; b.bmiHeader.biBitCount = 32; b.bmiHeader.biCompression = BI_RGB;
+    if(!v->dc && !(v->dc = CreateCompatibleDC(NULL))) return false;
+    v->bm = CreateDIBSection(v->dc, &b, DIB_RGB_COLORS, (void **)&v->px, NULL, 0);
+    v->row[0] = (uint32_t *)malloc(pw * 4 + 64); v->row[1] = (uint32_t *)malloc(pw * 4 + 64); v->mixed = (int *)malloc(pw * sizeof(int)); v->x = (Step *)malloc(pw * sizeof(Step)); v->y = (Step *)malloc(ph * sizeof(Step));
+    if(!v->bm || !v->mixed || !v->row[0] || !v->row[1] || !v->x || !v->y) { ShownFree(v); return false; }
+    v->was = SelectObject(v->dc, v->bm); v->pw = pw; v->ph = ph; v->w = w; v->h = h;
+    Steps(v->x, pw, w); Steps(v->y, ph, h);
+    v->times = pw % w ? 0 : pw / w; v->mixes = 0;
+    for(int i = 0; i < pw; i++) if(v->x[i].part) v->mixed[v->mixes++] = i;
+    return true;
+}
+static const uint32_t *Widened(Shown *v, int y, int keep) {     /* the picture's row y at the screen's width; the row `keep` stays */
+    if(v->have[0] == y) return v->row[0];
+    if(v->have[1] == y) return v->row[1];
+    int k = v->have[0] == keep; const uint32_t *s = Pix + (size_t)y * v->w; uint32_t *d = v->row[k]; const Step *x = v->x;
+    v->have[k] = y;
+    if(v->pw == v->w) memcpy(d, s, v->pw * 4);
+    else if(v->times) for(int i = 0, k = v->times; i < v->w; i++, d += k) { __m128i p = _mm_set1_epi32((int)s[i]); for(int j = 0; j < k; j += 4) _mm_storeu_si128((__m128i *)(d + j), p); }     /* (3 more may be written) */
+    else {
+        for(int i = 0; i < v->pw; i++) d[i] = s[x[i].from];
+        for(int j = 0; j < v->mixes; j++) { int i = v->mixed[j]; const uint32_t *p = s + x[i].from; d[i] = Mix(p[0], p[1], x[i].part); }
+    }
+    return v->row[k];
+}
+static void Make(Shown *v, int y0, int y1, int *top, int *end) {    /* the screen's rows that the picture's rows y0 to y1 - 1 are in: top to end - 1 */
+    int a = 0, b;
+    while(a < v->ph && v->y[a].from + (v->y[a].part != 0) < y0) a++;
+    for(b = a; b < v->ph && v->y[b].from < y1; b++) ;
+    *top = a; *end = b; v->have[0] = v->have[1] = -1;
+    for(int i = a; i < b; i++) {
+        uint32_t *d = v->px + (size_t)i * v->pw; int y = v->y[i].from; uint32_t t = v->y[i].part;
+        const uint32_t *p = Widened(v, y, -2);
+        if(!t) { memcpy(d, p, v->pw * 4); continue; }
+        const uint32_t *q = Widened(v, y + 1, y);
+        MixRows(d, p, q, v->pw, t);
+    }
+}
+static struct { double make, show, most; int n; } Spent;            /* -testdraw: the time it takes, in the log */
+static double Now(void) { LARGE_INTEGER a, f; QueryPerformanceCounter(&a); QueryPerformanceFrequency(&f); return a.QuadPart * 1000.0 / f.QuadPart; }
+static void Spend(double a, double b, double c) {
+    static double since; double all = c - a;
+    Spent.make += b - a; Spent.show += c - b; Spent.n++; if(all > Spent.most) Spent.most = all;
+    if(c - since < 1000) return;
+    if(since && OsOptionText("testdraw")) OsLog("drawn %d in %.0f ms: made in %.2f, shown in %.2f, the longest %.2f ms", Spent.n, c - since, Spent.make / Spent.n, Spent.show / Spent.n, Spent.most);
+    since = c; memset(&Spent, 0, sizeof(Spent));
+}
+/* -direct2d: the graphics card draws it, which takes less of the processor's time. false: it would not start, or gave up, and the picture is drawn as above */
+static bool Direct2D(void) {
     ID2D1Factory *fac = NULL; ID2D1HwndRenderTarget *rt = NULL; ID2D1Bitmap *bm = NULL; ID2D1BitmapRenderTarget *big = NULL;
-    int bw = 0, bh = 0, bigk = 0; UINT rw = 0, rh = 0; DWORD last = 0;
-    if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), NULL, (void **)&fac))) OsFatal("Direct2D, which is part of Windows, would not start.");
+    int bw = 0, bh = 0, bigk = 0, fails = 0; UINT rw = 0, rh = 0; DWORD last = 0;
+    if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), NULL, (void **)&fac)) || !fac) return false;
+    OsLog("the picture is drawn by Direct2D");
     while(!Closing) {
         WaitForSingleObject(FrameEvent, 50);
-        int w, h; bool changed = Convert(&w, &h);
+        int w, h, y0, y1; double ta = Now(); bool changed = Convert(&w, &h, &y0, &y1);
         RECT c; GetClientRect(Wnd, &c);
         if(c.right < 1 || c.bottom < 1 || !w || !h) continue;
         bool again = InterlockedExchange(&Redraw, 0) != 0 || (UINT)c.right != rw || (UINT)c.bottom != rh || GetTickCount() - last > 1000;
         if(!changed && !again) continue;
         last = GetTickCount();
         if(!rt) {
-            D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-            if(FAILED(fac->CreateHwndRenderTarget(p, D2D1::HwndRenderTargetProperties(Wnd, D2D1::SizeU(c.right, c.bottom), D2D1_PRESENT_OPTIONS_IMMEDIATELY), &rt))) { Sleep(200); continue; }
-            rw = c.right; rh = c.bottom; bw = 0; changed = true;
+            if(fails >= 10) { fac->Release(); return false; }   /* (from the fifth on without the graphics card) */
+            D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(fails >= 5 ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
+            if(FAILED(fac->CreateHwndRenderTarget(p, D2D1::HwndRenderTargetProperties(Wnd, D2D1::SizeU(c.right, c.bottom), D2D1_PRESENT_OPTIONS_IMMEDIATELY), &rt))) { rt = NULL; fails++; Sleep(100); continue; }
+            rw = c.right; rh = c.bottom; bw = 0; changed = true; y0 = 0; y1 = h;
         }
         if((UINT)c.right != rw || (UINT)c.bottom != rh) { rt->Resize(D2D1::SizeU(c.right, c.bottom)); rw = c.right; rh = c.bottom; }
         if(bw != w || bh != h || !bm) {
             if(bm) bm->Release();
             bm = NULL;
             if(big) { big->Release(); big = NULL; }
-            if(FAILED(rt->CreateBitmap(D2D1::SizeU(w, h), NULL, 0, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96), &bm))) { Sleep(200); continue; }
-            bw = w; bh = h; changed = true;
+            if(FAILED(rt->CreateBitmap(D2D1::SizeU(w, h), NULL, 0, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96), &bm))) { bm = NULL; bw = 0; fails++; rt->Release(); rt = NULL; Sleep(100); continue; }
+            bw = w; bh = h; changed = true; y0 = 0; y1 = h;
         }
-        if(changed) bm->CopyFromMemory(NULL, Pix, w * 4);
-        D2D1_RECT_F r; Place(rw, rh, &r);
+        if(changed) { D2D1_RECT_U u = D2D1::RectU(0, y0, w, y1); bm->CopyFromMemory(&u, Pix + (size_t)y0 * w, w * 4); }
+        Rect r; Place(rw, rh, &r);
         float sx = (r.right - r.left) / w, sy = (r.bottom - r.top) / h;
         bool whole = sx == floorf(sx) && sy == floorf(sy);
         ID2D1Bitmap *from = bm;
@@ -121,20 +218,54 @@ static DWORD WINAPI Draw(void *) {
                 if(SUCCEEDED(big->EndDraw())) big->GetBitmap(&from);
             }
         }
-        rt->BeginDraw();
+        double tb = Now(); rt->BeginDraw();
         rt->Clear(D2D1::ColorF(0, 0, 0));
-        rt->DrawBitmap(from, r, 1, whole ? D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-        HRESULT e = rt->EndDraw();
+        rt->DrawBitmap(from, D2D1::RectF(r.left, r.top, r.right, r.bottom), 1, whole ? D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR : D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        HRESULT e = rt->EndDraw(); Spend(ta, tb, Now());
         if(from != bm) from->Release();
         if(FAILED(e)) {                         /* the graphics card went away (a new driver, a remote desktop): all again */
             if(big) { big->Release(); big = NULL; }
             if(bm) { bm->Release(); bm = NULL; }
-            rt->Release(); rt = NULL;
+            rt->Release(); rt = NULL; fails++;
+        } else fails = 0;
+    }
+    return true;
+}
+static DWORD WINAPI Draw(void *) {
+    OsThrowTest();
+    if(OsOptionText("direct2d")) {
+        if(Direct2D()) return 0;
+        OsLog("Direct2D would not work: the picture is drawn without it"); InterlockedExchange(&Redraw, 1);
+    }
+    Shown v = {}; LONG cw = 0, ch = 0;
+    while(!Closing) {
+        WaitForSingleObject(FrameEvent, 50);
+        int w, h, y0 = 0, y1 = 0, top = 0, end = 0; double a = Now(); bool changed = Convert(&w, &h, &y0, &y1);
+        RECT c; GetClientRect(Wnd, &c);
+        if(c.right < 1 || c.bottom < 1 || !w || !h) continue;
+        bool all = InterlockedExchange(&Redraw, 0) != 0 || c.right != cw || c.bottom != ch;
+        Rect r; Place(c.right, c.bottom, &r);
+        int x = (int)r.left, y = (int)r.top, pw = (int)(r.right - r.left), ph = (int)(r.bottom - r.top);
+        if(pw < 1 || ph < 1) continue;
+        if(pw != v.pw || ph != v.ph || w != v.w || h != v.h) {
+            if(!ShownFor(&v, pw, ph, w, h)) { InterlockedExchange(&Redraw, 1); Sleep(100); continue; }
+            changed = all = true; y0 = 0; y1 = h;
         }
+        if(!changed && !all) continue;
+        if(changed) Make(&v, y0, y1, &top, &end);
+        double b = Now(); HDC d = GetDC(Wnd);
+        if(!d) { InterlockedExchange(&Redraw, 1); Sleep(50); continue; }
+        cw = c.right; ch = c.bottom;
+        if(all) {
+            top = 0; end = ph;
+            PatBlt(d, 0, 0, cw, y, BLACKNESS); PatBlt(d, 0, y + ph, cw, ch - y - ph, BLACKNESS); PatBlt(d, 0, y, x, ph, BLACKNESS); PatBlt(d, x + pw, y, cw - x - pw, ph, BLACKNESS);
+        }
+        BitBlt(d, x, y + top, pw, end - top, v.dc, 0, top, SRCCOPY);
+        GdiFlush(); ReleaseDC(Wnd, d);
+        Spend(a, b, Now());
     }
     return 0;
 }
-
 /* ---- the window's size ---- */
 static int Limit(int x, int lo, int hi) { if(x > hi) x = hi; return x < lo ? lo : x; }
 static void SizeFor(int natw, int nath) {       /* the largest whole number of times at which the window, its title and the taskbar all show; else made just small enough */
@@ -402,7 +533,7 @@ static void LetGo(HWND w) { Holds = 0; if(Held) { Held = false; ClipCursor(NULL)
 static ULONGLONG Moved; static bool Idle;                      /* full screen: Windows' pointer goes when it has not moved for 3 s */
 static bool Arrow(void) { return PointerWanted && !Held && !Idle; }
 static void Mouse(HWND w, LPARAM l, WPARAM keys, int wheel) {
-    RECT c; D2D1_RECT_F r; OsInput e; memset(&e, 0, sizeof(e));
+    RECT c; Rect r; OsInput e; memset(&e, 0, sizeof(e));
     static LPARAM at = -1;
     if(l != at) { at = l; Moved = GetTickCount64(); if(Idle) { Idle = false; PostMessageW(w, WM_POINTER, 0, 0); } }
     GetClientRect(w, &c); Place(c.right, c.bottom, &r);
@@ -464,7 +595,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
     case WM_POINTER: { POINT q; GetCursorPos(&q); if(WindowFromPoint(q) == w) SetCursor(Arrow() ? LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) : NULL); return 0; }
     case WM_TIMER: OsTitleTick(); if(Holds && GetTickCount64() - HeldAt > 1000) LetGo(w); if(FullScreen && !Idle && GetTickCount64() - Moved > 3000) { Idle = true; PostMessageW(w, WM_POINTER, 0, 0); } return 0;
     case WM_POINTAT: {                                          /* a program moves the mouse */
-        RECT c; D2D1_RECT_F r; POINT q;
+        RECT c; Rect r; POINT q;
         Sets++;
         if(!MayMove(w)) return 0;
         GetClientRect(w, &c); GetCursorPos(&q); ScreenToClient(w, &q);
@@ -477,7 +608,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         return 0;
     }
     case WM_POINTBY: {                                          /* or by so much */
-        RECT c; D2D1_RECT_F r; POINT q;
+        RECT c; Rect r; POINT q;
         int dx = GET_X_LPARAM(l), dy = GET_Y_LPARAM(l);
         ByX += dx; ByY += dy;
         if(!MayMove(w)) return 0;

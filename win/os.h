@@ -15,6 +15,7 @@ void OsTickWait(void);
 void OsYield(void);
 void OsRandom(void *p, int n);
 void OsLowClear(void);                          /* the memory that a program finds at address 0 */
+void OsThrowTest(void);
 void OsFatal(const char *msg);                  /* a message, and the end of the program */
 void OsLog(const char *fmt, ...);               /* to the debug log, with -log */
 void *OsAlloc(uint32_t size);                   /* pages below 4 GB, zeroed */
