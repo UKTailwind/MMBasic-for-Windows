@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 /* os.c: memory, time, interrupts, the reset */
+void OsDllStart(void);                          /* Windows' DLLs from its system folder only: win/os_dll.c */
 uint64_t OsMicros(void);                        /* since the program started */
 int64_t OsTimeUTC(void);                        /* microseconds since 1970 */
 int OsZoneOffset(int64_t utc_seconds);          /* the PC's: seconds to add for local time */
@@ -37,6 +38,7 @@ void WinRegisters(void);                        /* the chip's registers as a res
 /* os_con.c: the console on the network port and the terminal */
 void OsConsoleStart(void);
 int OsConsoleGet(void);                         /* a byte, or -1 */
+int OsConsoleBusy(void);                        /* something printed has not gone out yet */
 void OsConsolePut(int c);
 /* os_win.cpp: the window */
 enum { OSK_L8, OSK_565, OSK_4444X2, OSK_8888 };                 /* the pixels: by the table; 16-bit; two ARGB4444 layers, one after the other; 32-bit */

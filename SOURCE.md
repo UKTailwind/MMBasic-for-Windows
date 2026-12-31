@@ -3,8 +3,8 @@
 The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch v8-dev) on a Windows layer, as one stand-alone 64-bit exe.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit 5dad190 (31 December 2026, 11:06). Before going on, look at what has changed there
-since: `git -C ../CMM2V1.5 log 5dad190..`
+`core/` is the CMM2's source as of its commit 58c6f91 (31 December 2026, 12:30). Before going on, look at what has changed there
+since: `git -C ../CMM2V1.5 log 58c6f91..`
 
 ## How it is put together
 
@@ -23,7 +23,7 @@ The layer gives the CMM2's code what it expects to find:
 
 | Files | |
 |---|---|
-| `os*.c`, `os*.cpp`, `os.h` | all that calls Windows: memory, threads, the window (Direct2D), sound (WASAPI), pads, files, COM ports, sockets, the console |
+| `os*.c`, `os*.cpp`, `os.h` | all that calls Windows: memory, threads, the window (Direct2D), sound (WASAPI), pads, files, COM ports, sockets, the console. `os_dll.c` loads the few DLLs that Windows would look for beside the exe first, from Windows' own folder only: do not link them |
 | `hal.c`, `board.c`, `cpu.*`, `stubs.*` | the chip: the timers, the interrupts and their priorities, "interrupts off", the registers that the core reads, the flash |
 | `display.c` | the display chip: each frame made from the pages in their own colour depth, the layers and the colour table |
 | `sound.c`, `input.c`, `pad.c`, `com.c`, `fat.c`, `lwip.c` | the sound output, keyboard and mouse, gamepads, USB serial, FatFs's calls and lwIP's calls |

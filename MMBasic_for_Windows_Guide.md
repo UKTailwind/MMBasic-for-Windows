@@ -10,7 +10,8 @@ MMBasic for Windows is the BASIC of the Colour Maximite 2 (CMM2) in a window on 
 CMM2's firmware. So the language, the graphics, the sound, the editor and the network commands are the same ones, and a program
 written on one runs on the other.
 
-It is one file, `MMBasic.exe`. There is nothing to install, and no other file is needed. It needs 64-bit Windows.
+It is one file, `MMBasic.exe`. There is nothing to install, and no other file is needed. It needs 64-bit Windows. It also
+runs [on Linux, with Wine](#on-linux-with-wine).
 
 You can use it:
 
@@ -32,7 +33,7 @@ This guide explains how to run it, what it can do and what is different on a PC.
 These links always open the newest version.
 
 - [What it can do](#what-it-can-do)
-- [Getting started](#getting-started)
+- [Getting started](#getting-started), and [on Linux, with Wine](#on-linux-with-wine)
 - [The window](#the-window)
 - [The editor and the file manager](#the-editor-and-the-file-manager)
 - [Drives and files](#drives-and-files)
@@ -71,8 +72,8 @@ What it cannot do is work real pins, as a PC has none. See [What is not there](#
 
 1. Put `MMBasic.exe` in any folder and double-click it. It is not a signed program, so Windows may say the first time that it is from
    an unknown publisher. Choose *More info*, then *Run anyway*.
-2. If you want the apps, unzip `MMBasic_for_Windows_Programs.zip` into the folder `MMBasic` in your Documents. MMBasic makes that
-   folder when it first starts. It is drive `A:`.
+2. If you want the apps, unzip `MMBasic_for_Windows_Programs.zip` into the folder `MMBasic` in your Documents. Make that
+   folder if it is not there yet. It is drive `A:`.
 3. For the ROMs that some of the emulators need, type `RUN "roms.bas"`. It fetches them from the internet.
 
 That is all. To leave, close the window or type `QUIT`.
@@ -132,6 +133,49 @@ MMBasic.exe "C:\my programs\clock.bas" 24 hours
 
 You can have several MMBasics open together. The first one keeps the options. The others start with a copy of them, and what they
 change is not kept.
+
+### On Linux, with Wine
+
+MMBasic for Windows also runs on Linux, by means of [Wine](https://www.winehq.org), which runs Windows programs there. It needs a PC with a 64-bit Intel or AMD
+processor, so not a Raspberry Pi. On Ubuntu:
+
+**Install Wine:**
+
+```
+sudo apt install wine
+```
+
+**Go to the folder that `MMBasic.exe` is in, and start it:**
+
+```
+cd ~/Downloads
+wine MMBasic.exe
+```
+
+The first time, Wine makes its own folder, `.wine`, in your home folder. That takes about ten seconds. After that MMBasic starts at once.
+
+**If you want the apps, unzip them** into drive `A:`, which is the folder `MMBasic` in your Documents:
+
+```
+mkdir -p ~/Documents/MMBasic
+unzip MMBasic_for_Windows_Programs.zip -d ~/Documents/MMBasic
+```
+
+Then `RUN "roms.bas"` in MMBasic fetches the ROMs, as on Windows.
+
+| On Linux | |
+|---|---|
+| **A program at the start** | name it with its Linux path: `wine MMBasic.exe ~/programs/clock.bas` |
+| **Another folder as drive A:** | `wine MMBasic.exe -home ~/basic` |
+| **All of Linux's files** | are on drive `Z:`. Your home folder is `Z:/home/`*you* |
+| **The options** | are in `~/.wine/drive_c/users/`*you*`/AppData/Local/MMBasic` |
+| **Servers** | Linux keeps the ports below 1024 for its administrator. So give a web server a higher one, such as `OPTION TCP SERVER PORT 8080`. `OPTION TELNET CONSOLE ON` and `OPTION TFTP ON` do nothing there, as theirs are 23 and 69. For telnet, start MMBasic with `-port 2323` instead |
+| **`SYSTEM`** | runs the Windows commands that Wine has, not Linux's |
+| **Lines with `err:` in the terminal** | are Wine's own notes, and do no harm. To be without them: `WINEDEBUG=-all wine MMBasic.exe` |
+
+This was tried with Wine 10 on Ubuntu 26.04, in Windows' own Linux (WSL): the conformance suite gave the same result as on Windows, but for the
+TFTP server, the keyboard was right, and every app started.
+Not tried there yet: the sound by ear, gamepads, COM ports, printing, and other kinds of Linux.
 
 ## The window
 

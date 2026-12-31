@@ -484,6 +484,7 @@ static DWORD WINAPI Interpreter(void *arg) {
 }
 
 int OsMain(void) {
+    OsDllStart();
     WCHAR **w = CommandLineToArgvW(GetCommandLineW(), &OsArgc);
     OsArgv = calloc(OsArgc + 1, sizeof(char *));
     for(int i = 0; i < OsArgc; i++) {

@@ -27,6 +27,13 @@ static void Tidy(void) {                        /* what an error left */
     if(ConsoleWas >= 0) { OptionConsole = ConsoleWas; ConsoleWas = -1; }
     if(Running) { OsRunEnd(Running, 1); Running = NULL; }
 }
+static void ConsoleSent(void) {                 /* QUIT and RESTART: what was printed just before goes out first, as long as it moves */
+    extern volatile int ConsoleTxBufHead, ConsoleTxBufTail; int at = ConsoleTxBufTail; uint64_t t = OsMicros();
+    while((ConsoleTxBufHead != ConsoleTxBufTail || OsConsoleBusy()) && OsMicros() - t < 1000000) {
+        if(at != ConsoleTxBufTail) { at = ConsoleTxBufTail; t = OsMicros(); }
+        OsSleepMs(1);
+    }
+}
 static void TcpShut(void) { if(Tcp != NET_NONE) { NetClose(Tcp, 0); Tcp = NET_NONE; } }
 static void Wait(void) { CheckAbort(); WinRelax(); }
 
@@ -121,8 +128,8 @@ int WinCommand(char *p) {
     ThreadMainOnly();
     switch(k) {
     case 0: System(a); break;
-    case 1: checkend(a); CloseAllFiles(); OsExit(0); break;
-    case 2: checkend(a); _excep_code = RESTART_NOAUTORUN; SoftReset(); break;
+    case 1: checkend(a); CloseAllFiles(); ConsoleSent(); OsExit(0); break;
+    case 2: checkend(a); ConsoleSent(); _excep_code = RESTART_NOAUTORUN; SoftReset(); break;
     case 3: ConsoleWas = OptionConsole; OptionConsole = 1; cmdline = a; command_print(a); Tidy(); break;
     case 4: TcpCmd(a); break;
     case 5: case 6: checkend(a); cmdline = (char *)(k == 5 ? "ON\0\0" : "OFF\0\0"); cmd_trace(); break;

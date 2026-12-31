@@ -77,35 +77,44 @@ int OsFileStat(const char *path, OsStat *st) {
     Fill(st, d.dwFileAttributes, &d.ftLastWriteTime, (uint64_t)d.nFileSizeHigh << 32 | d.nFileSizeLow, f.cFileName);
     return OSE_OK;
 }
-typedef struct { HANDLE h; WIN32_FIND_DATAW f; int first; } Dir;
+/* a folder's list is read at once and the folder let go: DIR$ often stops before the end, and Wine does not delete or rename a folder that is being read */
+typedef struct { WIN32_FIND_DATAW *f; int n, room, at; } Dir;
+void OsDirClose(void *v) { Dir *d = v; free(d->f); free(d); }
 void *OsDirOpen(const char *path, int *err) {
-    WCHAR w[WP + 4]; Dir *d;
+    WCHAR w[WP + 4]; Dir *d; HANDLE h; WIN32_FIND_DATAW f;
     DWORD a = GetFileAttributesW(W(path, w));
     if(a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) { *err = OSE_NOPATH; return NULL; }
     int n = lstrlenW(w);
     if(n && w[n - 1] != '\\') w[n++] = '\\';
     w[n++] = '*'; w[n] = 0;
-    d = calloc(1, sizeof(Dir));
-    d->h = FindFirstFileExW(w, FindExInfoBasic, &d->f, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-    if(d->h == INVALID_HANDLE_VALUE) {
+    h = FindFirstFileExW(w, FindExInfoBasic, &f, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if(h == INVALID_HANDLE_VALUE) {
         DWORD e = GetLastError();
-        if(e != ERROR_FILE_NOT_FOUND) { free(d); *err = Err(e); return NULL; }   /* (an empty root has not even "." in it) */
+        if(e != ERROR_FILE_NOT_FOUND) { *err = Err(e); return NULL; }   /* (an empty root has not even "." in it) */
     }
-    d->first = 1; *err = OSE_OK;
+    d = calloc(1, sizeof(Dir));
+    if(h != INVALID_HANDLE_VALUE) {
+        do {
+            if(!lstrcmpW(f.cFileName, L".") || !lstrcmpW(f.cFileName, L"..")) continue;
+            if(d->n == d->room) {
+                void *p = realloc(d->f, (d->room = d->room ? d->room * 2 : 64) * sizeof(f));
+                if(!p) break;
+                d->f = p;
+            }
+            d->f[d->n++] = f;
+        } while(FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    *err = OSE_OK;
     return d;
 }
 int OsDirNext(void *v, OsStat *st) {
     Dir *d = v;
-    if(d->h == INVALID_HANDLE_VALUE) return 0;
-    for(;;) {
-        if(d->first) d->first = 0;
-        else if(!FindNextFileW(d->h, &d->f)) return 0;
-        if(!lstrcmpW(d->f.cFileName, L".") || !lstrcmpW(d->f.cFileName, L"..")) continue;
-        Fill(st, d->f.dwFileAttributes, &d->f.ftLastWriteTime, (uint64_t)d->f.nFileSizeHigh << 32 | d->f.nFileSizeLow, d->f.cFileName);
-        return 1;
-    }
+    if(d->at == d->n) return 0;
+    WIN32_FIND_DATAW *f = &d->f[d->at++];
+    Fill(st, f->dwFileAttributes, &f->ftLastWriteTime, (uint64_t)f->nFileSizeHigh << 32 | f->nFileSizeLow, f->cFileName);
+    return 1;
 }
-void OsDirClose(void *v) { Dir *d = v; if(d->h != INVALID_HANDLE_VALUE) FindClose(d->h); free(d); }
 int OsMkdir(const char *p) { WCHAR w[WP]; return CreateDirectoryW(W(p, w), NULL) ? OSE_OK : Err(GetLastError()); }
 int OsRemove(const char *p) {
     WCHAR w[WP]; DWORD a = GetFileAttributesW(W(p, w));

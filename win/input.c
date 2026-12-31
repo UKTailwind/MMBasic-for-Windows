@@ -120,7 +120,9 @@ void LayerInputTick(void) {
 extern int TextChanged;                         /* Editor.c; cleared at the prompt (wincmd.c) */
 const char *OsCloseQuestion(void) { return TextChanged ? "The text in the editor has changes that are not saved. Close MMBasic and lose them?" : NULL; }
 void OsTitleTick(void) {                        /* the program's name in the window's title */
-    static char was[STRINGSIZE + 20]; char t[STRINGSIZE + 20]; const char *n = ProgName(), *e;
+    static char was[STRINGSIZE + 20]; char t[STRINGSIZE + 20]; const char *n = NULL, *e;
+    char *m = *(char *volatile *)&ProgMemory;       /* (another thread's: NULL for a moment after a reset, so it is read once) */
+    if(m && ImageIsCurrentAt(m)) n = m + T_NEWLINE_HDR + IMAGE_NAME;
     if(n && (e = strrchr(n, '/')) != NULL) n = e + 1;
     if(n && *n) snprintf(t, sizeof(t), "%.200s - MMBasic", n); else strcpy(t, "MMBasic");
     if(!strcmp(t, was)) return;

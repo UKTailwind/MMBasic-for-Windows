@@ -1,4 +1,4 @@
-/* The network from Windows (os_net.h). Only DLLs that every Windows has: ws2_32, iphlpapi and bcrypt are linked,
+/* The network from Windows (os_net.h). Only DLLs that every Windows has: ws2_32 is linked, iphlpapi and bcrypt come by os_dll.c,
    wlanapi is loaded if it is there. */
 #define _WIN32_WINNT 0x0A00
 #include <winsock2.h>

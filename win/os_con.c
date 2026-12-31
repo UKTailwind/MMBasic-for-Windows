@@ -43,6 +43,8 @@ void OsConsolePut(int c) {                      /* (in the interrupt thread: wit
 }
 void OsConsoleFlush(void) { if(TxHead != TxTail && TxEvent) SetEvent(TxEvent); }
 
+int OsConsoleBusy(void) { return TxHead != TxTail; }      /* something printed has not gone out yet */
+
 static DWORD WINAPI Sender(void *a) {
     (void)a;
     for(;;) {
