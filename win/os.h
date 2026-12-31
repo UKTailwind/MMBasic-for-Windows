@@ -146,6 +146,7 @@ const char *OsStartFile(const char **args);
 const char *OsHomeDir(void);                                    /* Documents\MMBasic, made if need be */
 #ifdef __linux__
 const char *OsDriveRoot(int letter);            /* os_file.c: the folder a drive's letter stands for */
+int OsRealName(const char *path, char *out);      /* a file by its own name, however its capitals were given: -1, no such folder */
 int OsDriveOf(const char *path, const char **rest);
 int WinToUtf8(const char *s, char *d, int n);   /* win/fat.c: MMBasic's letters (code page 437) to Linux's, and back; 0: some have none */
 int WinFromUtf8(const char *s, char *d, int n);

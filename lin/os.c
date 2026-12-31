@@ -23,6 +23,7 @@
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
+#include <dlfcn.h>
 #include <elf.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -181,13 +182,45 @@ void *OsAlloc(uint32_t size) {
 }
 void OsFree(void *p) { for(int k = 0; p && k < 4096; k++) if(Given[k].at == (uint32_t)(uintptr_t)p) { munmap(p, Given[k].size); Given[k].at = 0; return; } }
 
-/* a program's or a module's file (win/app.c): an ELF file linked for its own fixed place (tools/sdk), with nothing of any library's in it. Its head
-   (cmm2win.h) is at its entry address */
+/* a program's or a module's file (win/app.c): an ELF file linked for its own fixed place (tools/sdk). Its head (cmm2win.h) is at its entry address.
+   What it uses of the C library it names, as any program does, and gets from the one that is in this process: Bind() */
 typedef struct { uint32_t at, size; } Lib;
 static Lib Libs[16];
+#ifdef __x86_64__
+enum { R_WORD = R_X86_64_64, R_GOT = R_X86_64_GLOB_DAT, R_PLT = R_X86_64_JUMP_SLOT, R_COPIED = R_X86_64_COPY };
+#else
+enum { R_WORD = R_AARCH64_ABS64, R_GOT = R_AARCH64_GLOB_DAT, R_PLT = R_AARCH64_JUMP_SLOT, R_COPIED = R_AARCH64_COPY };
+#endif
+static const char *Bind(const Elf64_Dyn *d, uint32_t lo, uint32_t hi) {
+    static char why[120]; uint64_t v[DT_NUM] = {0};
+#define INSIDE(a, n) ((a) >= lo && (a) <= hi && (n) <= hi - (a))
+    for(; INSIDE((uintptr_t)d, sizeof(*d)) && d->d_tag != DT_NULL; d++) if((uint64_t)d->d_tag < DT_NUM) v[d->d_tag] = d->d_un.d_val;
+    if(v[DT_REL] || (v[DT_JMPREL] && v[DT_PLTREL] != DT_RELA)) return "it is not made as this program knows them";
+    const Elf64_Sym *sym = AT(v[DT_SYMTAB]); const char *str = AT(v[DT_STRTAB]);
+    for(int part = 0; part < 2; part++) {
+        uint64_t at = v[part ? DT_JMPREL : DT_RELA], n = v[part ? DT_PLTRELSZ : DT_RELASZ];
+        if(!at || !n) continue;
+        if(!INSIDE(at, n)) return "it is damaged";
+        for(const Elf64_Rela *r = AT(at), *end = r + n / sizeof(*r); r < end; r++) {
+            uint32_t type = ELF64_R_TYPE(r->r_info); const Elf64_Sym *s = sym + ELF64_R_SYM(r->r_info); const char *name = str + s->st_name; void *a;
+            if(!INSIDE((uintptr_t)s, sizeof(*s)) || !INSIDE((uintptr_t)name, 1) || !INSIDE(r->r_offset, 8)) return "it is damaged";
+            if(type != R_WORD && type != R_GOT && type != R_PLT && type != R_COPIED) { sprintf(why, "a word of kind %u in it is not known", type); return why; }
+            a = s->st_shndx && type != R_COPIED ? AT(s->st_value) : dlsym(RTLD_DEFAULT, strncmp(name, "host_", 5) ? name : name + 5);
+            if(!a && ELF64_ST_BIND(s->st_info) != STB_WEAK) { snprintf(why, sizeof(why), "this computer's C library has no %s", name); return why; }
+            if(type == R_COPIED) { if(!INSIDE(r->r_offset, s->st_size)) return "it is damaged"; memcpy(AT(r->r_offset), a, s->st_size); }
+            else *(uint64_t *)AT(r->r_offset) = (uintptr_t)a + (type == R_WORD ? r->r_addend : 0);
+        }
+    }
+    return NULL;
+}
+static void *LibLoad(const char *path, const void **at, uint32_t *base, uint32_t *size);
 void *OsLibLoad(const char *path, const char *name, const void **at, uint32_t *base, uint32_t *size) {
+    void *l; (void)name;                        /* (no reset between: it takes locks of the C library's) */
+    WinPrimask++; l = LibLoad(path, at, base, size); WinPrimask--;
+    return l;
+}
+static void *LibLoad(const char *path, const void **at, uint32_t *base, uint32_t *size) {
     Elf64_Ehdr h; Elf64_Phdr p[16]; uint32_t lo = 0xFFFFFFFFu, hi = 0; Lib *l; int f = open(path, O_RDONLY | O_CLOEXEC), i; const char *why = "not a program of MMBasic's";
-    (void)name;
     if(f < 0) { OsLog("%s: %s", path, strerror(errno)); return NULL; }
     if(pread(f, &h, sizeof(h), 0) != sizeof(h) || memcmp(h.e_ident, ELFMAG, 4) || h.e_type != ET_EXEC || h.e_machine != MACHINE || h.e_phnum > 16 ||
        pread(f, p, h.e_phnum * sizeof(p[0]), h.e_phoff) != (ssize_t)(h.e_phnum * sizeof(p[0]))) goto bad;
@@ -204,6 +237,7 @@ void *OsLibLoad(const char *path, const char *name, const void **at, uint32_t *b
     for(i = 0; i < h.e_phnum; i++) if(p[i].p_type == PT_LOAD) {
         if(p[i].p_filesz && pread(f, AT(p[i].p_vaddr), p[i].p_filesz, p[i].p_offset) != (ssize_t)p[i].p_filesz) { KeepLib(lo, hi - lo); why = "its end is missing"; goto bad; }
     }
+    for(i = 0; i < h.e_phnum; i++) if(p[i].p_type == PT_DYNAMIC && (why = Bind(AT(p[i].p_vaddr), lo, hi)) != NULL) { KeepLib(lo, hi - lo); goto bad; }
     for(i = 0; i < h.e_phnum; i++) if(p[i].p_type == PT_LOAD && (p[i].p_flags & PF_X)) {
         uint32_t a = p[i].p_vaddr & ~(Page - 1), e = (p[i].p_vaddr + p[i].p_memsz + Page - 1) & ~(Page - 1);
         __builtin___clear_cache(AT(a), AT(e));

@@ -15,7 +15,7 @@ TMP = os.path.join(os.environ.get("TEMP", "/tmp"), "mmb4w")
 sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie, EXENAME
 a = sys.argv[1:]
 def opt(n, d=None): return a[a.index(n) + 1] if n in a else d
-EXE = opt("--exe", os.path.join(ROOT, EXENAME))
+EXE = opt("--exe", os.path.join(ROOT, EXENAME)); APPS = os.path.join(ROOT, "apps" if os.name == "nt" else "apps-linux/" + os.uname().machine)
 
 def shard(k, only, tiers):
     sys.path.insert(0, SUITE)
@@ -33,6 +33,9 @@ def shard(k, only, tiers):
             except serial.SerialException:
                 if time.time() > end or p.poll() is not None: raise
                 time.sleep(.05)
+    if os.name != "nt":                                 # (Windows' folders, seen from WSL)
+        r = mmct.SUITE["roots"]
+        for k_, v in r.items(): r[k_] = re.sub(r"^([A-Za-z]):", lambda m: "/mnt/" + m[1].lower(), v)
     class S: pass
     fake = S()
     for n in ("SerialException", "SerialTimeoutException", "serial_for_url"): setattr(fake, n, getattr(serial, n))
@@ -44,7 +47,7 @@ def shard(k, only, tiers):
     def send(b, st, devname, text, binary=None):
         data = binary if binary is not None else text.replace("\n", "\r\n").encode("latin-1")
         if data[:8] in (b"CMM2IMG\0", b"XMM2IMG\0"):           # a program or module: the same, built for Windows
-            w = [f for d in [os.path.join(HERE, "native")] + [os.path.join(ROOT, "apps", x) for x in os.listdir(os.path.join(ROOT, "apps"))] for f in [os.path.join(d, os.path.basename(devname))] if os.path.exists(f)]
+            w = [f for d in [os.path.join(HERE, "native" if os.name == "nt" else "native-linux")] + [os.path.join(APPS, x) for x in os.listdir(APPS)] for f in [os.path.join(d, os.path.basename(devname))] if os.path.exists(f)]
             if w: data = open(w[0], "rb").read()
         path = (devname if ":" in devname else "%s/%s" % (st["dir"], devname)).split(":")[1].lstrip("/")
         os.makedirs(os.path.dirname(os.path.join(home, path)), exist_ok=True)

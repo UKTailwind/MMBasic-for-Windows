@@ -1,5 +1,10 @@
 """What tools/apps.py changes in each of the CMM2's apps: the hardware they reach for themselves. name: {file: edits}, an edit as in patches.py."""
+# (in C++ code for Linux a long is an int too (sdk/build.py): of two functions, one for each, one is left out)
+def both(t): return ("sub", t, "#ifndef CMM2_LINUX\n" + t + "\n#endif\n")
 PATCHES = {
+    "nes": {"frank-nes/src/core_quicknes/data_reader.h": [both("\tconst char * read_avail( void* p, long* n );"), both("\tvoid set_size( long n )             { set_size( STATIC_CAST(uint64_t, n) ); }")],
+            "frank-nes/src/core_quicknes/data_reader.cpp": [both("const char * Data_Reader::read_avail( void* p, long* n )\n{\n\tint i = STATIC_CAST(int, *n);\n\tconst char * err = read_avail( p, &i );\n\t*n = i;\n\treturn err;\n}")]},
+    "scummvm": {"frank-quest/src/common/func.h": [both("GENERATE_TRIVIAL_HASH_FUNCTOR(long);"), both("GENERATE_TRIVIAL_HASH_FUNCTOR(unsigned long);")]},
     # its processor in C, which it has too, not its ARM code: the two tables that hold pointers are then twice as long
     "bbc": {"make.py": [("sub", "'THUMB_CPU_USE_ASM=1', 'CPU_ASM_INLINE_BREAKOUT', 'PI_ASM32=1']", "'THUMB_CPU_USE_ASM=0']"),
                         ("sub", "sources() + [pixels_o(), cpu_asm_o(gen_dir)]", "sources()"),
@@ -11,6 +16,8 @@ PATCHES = {
     "spectrum": {"spectrum_cmm2.cpp": [("re", r"(?s)static uint32_t \*pristine;.*?keep_data_call\)\(void\) = keep_data;\n", 'extern "C" void cmm2win_keep(void); extern "C" __attribute__((noreturn)) void cmm2win_again(void);\n__attribute__((constructor)) static void keep_data(void) { cmm2win_keep(); }\n', 1),
                                        ("re", r"(?s)    const struct cmm2_services \*svc = cmm2;\n    cmm2img_start \*s = cmm2_start;\n.*?    svc->frame_hook\(NULL\);\n    svc->audio_stop\(\);\n    ff_close_all\(\);\n.*?for\(;;\) \{ \}\n",
                                         "    cmm2->frame_hook(NULL);\n    cmm2->audio_stop();\n    ff_close_all();\n    cmm2win_again();\n", 1)],
+                 "pico-spec/src/Graphics/Graphics.h": [both("\tvoid print%s(%sint number, int base = 10, int minCharacters = 1)%s{\n\t\tprint%s(%s, base, minCharacters);\n\t}" % (ln, u, t, ln, c)) for ln, u, c, t in
+                     (("", "", "long(number)", " "), ("ln", "", "long(number)", " "), ("", "unsigned ", "(unsigned long)(number)", " "), ("ln", "unsigned ", "(unsigned long)(number)", "\t"))],
                  "pico-spec/src/MemESP.cpp": [("sub", 'sizeof(mem_desc_int_t) == 12', 'sizeof(mem_desc_int_t) == 8 + sizeof(void *)')],
                  "pico-spec/src/Tape.cpp": [("sub", "        size_t size;\n        if (f_read(&tape, sch,", "        UINT size;\n        if (f_read(&tape, sch,")]},
     # its makers of Thumb code off, the general way to find the registers, the stack where it is, and @micropython.native taken as plain Python
@@ -27,6 +34,7 @@ PATCHES = {
     "cc": {"fuzix/Applications/CC/cmm2/bcrun_svc.c": [("sub", "static void sv_video_mode(void) {", "static void sv_video_out(const cmm2_video *v, uint32_t *p)\n{\n\tp[0] = (uint32_t)(uintptr_t)v->fb;\n\tmemcpy(p + 1, &v->width, 20);\n}\nstatic void sv_video_mode(void) {"),
                                                        ("sub", "A = cmm2->video_mode(SI(0), SI(1), SP(2));", "cmm2_video v; A = cmm2->video_mode(SI(0), SI(1), &v); if (!A) sv_video_out(&v, SP(2));"),
                                                        ("sub", "A = cmm2->video_scaled(SI(0), SI(1), SI(2), SP(3));", "cmm2_video v; A = cmm2->video_scaled(SI(0), SI(1), SI(2), &v); if (!A) sv_video_out(&v, SP(3));")],
+           "fuzix/Applications/mmb2c/mmb_runtime.c": [("sub", "#if defined(__GLIBC__)", "#if defined(__GLIBC__) && !CMM2_WINDOWS")],
            "fuzix/Applications/CC/bcrun.c": [("sub", "#if UINTPTR_MAX > 0xFFFFFFFFu\n/*\n *\tA VM address", "#if UINTPTR_MAX > 0xFFFFFFFFu && !defined(CMM2)\n/*\n *\tA VM address"),
                                                ("sub", "#if (defined(MM_PC3) || defined(CMM2)) && UINTPTR_MAX <= 0xFFFFFFFFu", "#if defined(MM_PC3) || defined(CMM2)")]},
     }

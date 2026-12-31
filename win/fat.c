@@ -128,7 +128,15 @@ static FRESULT Full(const char *p, char *os) {   /* os: 1200 bytes, a Windows pa
 #endif
     return FR_OK;
 }
-int FatWindowsPath(const char *p, char *os) { return Full(p, os); }      /* for the rest of the layer */
+int FatWindowsPath(const char *p, char *os) {       /* for the rest of the layer */
+#ifdef __linux__                                /* (the file's own name, whatever its capitals) */
+    char u[1200]; int r = Full(p, u);
+    if(!r && OsRealName(u, os) < 0) strcpy(os, u);
+    return r;
+#else
+    return Full(p, os);
+#endif
+}
 int FatFolder(const char *p) { char os[1200]; OsStat st; return Full(p, os) == FR_OK && OsFileStat(os, &st) == 0 && st.dir; }
 int FatFromWindows(const char *os, char *p, int n) {        /* and the other way: A: for what is in its folder */
     char u[1200]; const char *h = OsHomeDir(); int k = 0;

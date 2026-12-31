@@ -1,6 +1,11 @@
 /* sys/cdefs.h: newlib's names that programs use */
 #ifndef CMM2W_CDEFS
 #define CMM2W_CDEFS
+#ifdef __ELF__                          /* (Linux: its own headers need theirs) */
+#include_next <sys/cdefs.h>
+#undef __BEGIN_DECLS
+#undef __END_DECLS
+#endif
 #ifdef __cplusplus
 #define __BEGIN_DECLS extern "C" {
 #define __END_DECLS }

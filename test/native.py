@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""native.py: the conformance suite's own loadable programs (mmbasic-conformance/native/build.py's list) built for Windows, into test/native.
+"""native.py: the conformance suite's own loadable programs (mmbasic-conformance/native/build.py's list) built for Windows, into test/native, or for Linux, into test/native-linux.
 ct.py gives the suite these, and apps/NAME's, in place of the CMM2's."""
 import os, subprocess, sys
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, "native"); DROP = os.path.dirname(os.path.dirname(ROOT)).replace("\\", "/"); SUITE = DROP + "/PicoMite/mmbasic-conformance/native"
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); OUT = os.path.join(HERE, "native" if os.name == "nt" else "native-linux"); DROP = os.environ.get("MMDROP") or os.path.dirname(os.path.dirname(ROOT)).replace("\\", "/"); SUITE = DROP + "/PicoMite/mmbasic-conformance/native"
 def sdk(out, *a):
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "sdk", "build.py"), os.path.join(OUT, out)] + list(a), capture_output=True, text=True)
     if r.returncode: sys.exit(out + ": " + (r.stdout + r.stderr)[-1500:])

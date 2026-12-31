@@ -29,7 +29,7 @@ MAXE = 6
 
 # ---- the shared files, after the preprocessor ----
 STR = r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\''
-TOKEN = re.compile(STR + r"|\blong\s+long(?:\s+(?:unsigned|signed))?(?:\s+int)?\b|\blong\s+double\b|\blong(?:\s+(?P<sign>unsigned|signed))?(?:\s+int)?\b|\b(?P<n>0[xX][0-9A-Fa-f]+|\d+)(?P<s>[uU]?[lL][uU]?)\b|\btimegm\b")
+TOKEN = re.compile(STR + r"|\blong\s+long(?:\s+(?:unsigned|signed))?(?:\s+int)?\b|\blong\s+double\b|\blong(?:\s+(?P<sign>unsigned|signed))?(?:\s+int)?\b|(?<![.\w])(?P<n>0[xX][0-9A-Fa-f]+|\d+)(?P<s>[uU]?[lL][uU]?)\b|\btimegm\b")
 FORMAT = re.compile(r"(%[-+ #0]*(?:\*|\d+)?(?:\.(?:\*|\d+)?)?)l(?=[diouxXn])")
 def token(m):
     t = m.group()

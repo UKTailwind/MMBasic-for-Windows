@@ -11,3 +11,7 @@ __pycache__/
 /HANDS_ON_TESTS.md
 /hands-on/
 /study/
+apps-linux/
+test/native-linux/
+/mmbasic
+lin/own-*/

@@ -2,7 +2,7 @@
 # a test inside WSL, from Git Bash: lt.sh sync | lt.sh gold.py cmm2 -j 5 ... | lt.sh ct.py ... (test/'s scripts, on the program that bl.sh made)
 cd "$(dirname "$0")"
 if command -v wsl.exe >/dev/null && [ ! -d /mnt/c/Windows ]; then exec env MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu --exec bash "$(pwd -W | sed 's#^\([A-Za-z]\):#/mnt/\L\1#')/lt.sh" "$@"; fi
-T=~/mmb4l-build; export PYTHONPATH=$T/py MMCT=$T/mmbasic-conformance TEMP=/tmp SDL_AUDIODRIVER=${SDL_AUDIODRIVER-dummy}
+T=~/mmb4l-build; export MMDROP=/mnt/d/Dropbox MMB4L=1 PYTHONPATH=$T/py MMCT=$T/mmbasic-conformance TEMP=/tmp SDL_AUDIODRIVER=${SDL_AUDIODRIVER-dummy}
 if [ "$1" = sync ]; then
   mkdir -p $T/py $T/CMM2V1.5
   rsync -rt --delete /mnt/d/Dropbox/VSCode-STM32/CMM2V1.5/tests /mnt/d/Dropbox/VSCode-STM32/CMM2V1.5/tools $T/CMM2V1.5/ &
@@ -10,5 +10,5 @@ if [ "$1" = sync ]; then
   [ -d $T/py/serial ] || cp -r /mnt/c/Users/peter/AppData/Local/Python/pythoncore-3.14-64/Lib/site-packages/serial $T/py/
   wait; mkdir -p $T/mmbasic-conformance/results; exit
 fi
-rsync -rt --exclude=__pycache__ test tools $T/src/
+rsync -rt --exclude=__pycache__ --exclude=/test/native test tools $T/src/; [ -d apps-linux ] && rsync -rt apps-linux $T/src/
 f=$1; shift; cd $T/src && exec python3 test/$f "$@"

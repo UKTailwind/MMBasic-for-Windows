@@ -80,10 +80,23 @@ static const cmm2xip_header *FileLoad(int s, char *fname, cmm2img_header *h, int
     if(!BasicFileOpen(fname, f, FA_READ)) return NULL;
     memset(b, 0, sizeof(b));
     f_read(FileTable[f].fptr, b, sizeof(b), &n);
-    if(b[0] == 'M' && b[1] == 'Z') { uint32_t at = *(uint32_t *)(b + 0x3C); if(at < sizeof(b) - 92 && !memcmp(b + at, "PE\0\0", 4) && *(uint16_t *)(b + at + 4) == 0x8664) pe = at; }
-    if(pe) {                                    /* whole? the header's checksum is the file's CRC-32, that word as 0 (tools/sdk/build.py) */
-        uint32_t want = *(uint32_t *)(b + pe + 88), crc; static uint8_t more[0x10000];
-        memset(b + pe + 88, 0, 4);
+    if(b[0] == 'M' && b[1] == 'Z') { uint32_t at = *(uint32_t *)(b + 0x3C); if(at < sizeof(b) - 92 && !memcmp(b + at, "PE\0\0", 4) && *(uint16_t *)(b + at + 4) == 0x8664) pe = at + 88; }
+    int elf = !memcmp(b, "\177ELF\2", 5) ? *(uint16_t *)(b + 18) : 0;    /* (Linux's: which processor's) */
+#ifdef __linux__
+#ifdef __aarch64__
+#define OWN_ELF 183
+#else
+#define OWN_ELF 62
+#endif
+    if(pe) error("This $ is for MMBasic for Win" "dows, not Linux", kind == CMM2IMG_KIND_APP ? "program" : "module");
+    if(elf == OWN_ELF) pe = 48;
+    else if(elf) error("This $ is for another processor", kind == CMM2IMG_KIND_APP ? "program" : "module");
+#else
+    if(elf) error("This $ is for MMBasic for Linux, not Windows", kind == CMM2IMG_KIND_APP ? "program" : "module");
+#endif
+    if(pe) {                                    /* whole? a word of the header (the checksum; Linux's, the flags) is the file's CRC-32, that word as 0 (tools/sdk/build.py) */
+        uint32_t want = *(uint32_t *)(b + pe), crc; static uint8_t more[0x10000];
+        memset(b + pe, 0, 4);
         for(crc = Crc(0, b, n); f_read(FileTable[f].fptr, more, sizeof(more), &n) == FR_OK && n; ) crc = Crc(crc, more, n);
         if(crc != want) { FileClose(f); if(kind == CMM2IMG_KIND_APP) error("The program file is damaged"); error("$ is damaged", fname); }
     }

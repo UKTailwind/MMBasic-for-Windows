@@ -64,6 +64,7 @@ static int Real(const char *path, char *out) {
     if(!o) strcpy(out, "/");
     return 0;
 }
+int OsRealName(const char *path, char *out) { char w[WP]; int r = Real(path, w); if(r && r != OSE_NOFILE) return -1; strcpy(out, w); return 0; }
 static int IsDir(const char *p) { struct stat st; return !stat(p, &st) && S_ISDIR(st.st_mode); }
 
 static int Dos(const char *p, int f) {          /* FatFs's bits that are kept with the file; without any: archive, as a new file has */

@@ -1,4 +1,4 @@
-/* libc.c: the part of the C library that a program for MMBasic for Windows does not take from Windows: files and the console (stdio, open and
+/* libc.c: the part of the C library that a program for MMBasic for Windows or Linux does not take from the system: files and the console (stdio, open and
    the rest) through the services (syscalls.c, the CMM2 SDK's own), memory from the block it is given (so that every pointer is
    below 2 GB, and all of it goes when it ends), the clock and the time zone MMBasic's. MIT License, as cmm2img.h. */
 #include <ctype.h>
@@ -29,6 +29,15 @@ int sys_open(const char *n, int f, int m); int sys_close(int fd); int sys_read(i
 off_t sys_lseek(int fd, off_t o, int w); int sys_isatty(int fd); int sys_unlink(const char *n); int sys_stat(const char *n, struct stat *s); int sys_fstat(int fd, struct stat *s);
 void *sys_sbrk(ptrdiff_t n); int sys_gettimeofday(struct timeval *t, void *z); clock_t sys_times(struct tms *t);
 int __mingw_vsnprintf(char *o, size_t n, const char *f, va_list a);
+#ifdef __ELF__                                  /* (Linux: linux/linux.c has some, and the time's own names are these routines' names) */
+int cmm2l_vsnprintf(char *o, size_t n, const char *f, va_list a);
+#define __mingw_vsnprintf cmm2l_vsnprintf
+#define _time64 time
+#define _gmtime64 gmtime
+#define _localtime64 localtime
+#define _mktime64 mktime
+#define _ctime64 ctime
+#endif
 
 /* ---- memory: blocks in the order they lie, each with its size and the one before's; the free ones in lists by size ---- */
 typedef struct blk { size_t size, before; struct blk *next, *prev; } blk;       /* size: this head included; bit 0: in use */
@@ -414,7 +423,12 @@ static char *envs[33]; static int nenv = -1;
 static void envstart(void) { if(nenv < 0) for(nenv = 0; environ && environ[nenv] && nenv < 31; nenv++) envs[nenv] = environ[nenv]; else return; envs[nenv++] = "BCODE_ONLY=1"; }      /* (for the C compiler: no ARM code, which cannot run here) */
 static int envat(const char *n, size_t l) { envstart(); for(int i = 0; i < nenv; i++) if(!strncmp(envs[i], n, l) && envs[i][l] == '=') return i; return -1; }
 char *getenv(const char *n) { int i = envat(n, strlen(n)); return i < 0 ? NULL : envs[i] + strlen(n) + 1; }
-int putenv(const char *s) { const char *e = strchr(s, '='); if(!e) return -1; int i = envat(s, e - s); if(i < 0) { if(nenv >= 32) return -1; i = nenv++; } envs[i] = (char *)s; environ = envs; return 0; }
+#ifdef __ELF__
+int putenv(char *s) {
+#else
+int putenv(const char *s) {
+#endif
+    const char *e = strchr(s, '='); if(!e) return -1; int i = envat(s, e - s); if(i < 0) { if(nenv >= 32) return -1; i = nenv++; } envs[i] = (char *)s; environ = envs; return 0; }
 int setenv(const char *n, const char *v, int o) { if(!o && getenv(n)) return 0; char *s = malloc(strlen(n) + strlen(v) + 2); if(!s) return -1; sprintf(s, "%s=%s", n, v); return putenv(s); }
 int unsetenv(const char *n) { int i = envat(n, strlen(n)); if(i >= 0) { envs[i] = envs[--nenv]; envs[nenv] = NULL; environ = envs; } return 0; }
 
@@ -423,10 +437,12 @@ static uint64_t rnd = 1;                                                        
 void srand(unsigned s) { rnd = s; }
 int rand(void) { rnd = rnd * 6364136223846793005ull + 1; return (int)((rnd >> 32) & RAND_MAX); }
 int rand_r(unsigned *s) { long k, x = *s; if(x == 0) x = 0x12345987; k = x / 127773; x = 16807 * (x - k * 127773) - 2836 * k; if(x < 0) x += 0x7fffffff; *s = x; return (int)(x & RAND_MAX); }
+#ifndef __ELF__
 long random(void) { return rand(); }
 void srandom(unsigned s) { srand(s); }
-double drand48(void) { return rand() / (RAND_MAX + 1.0); }
 void srand48(long s) { srand((unsigned)s); }
+#endif
+double drand48(void) { return rand() / (RAND_MAX + 1.0); }
 size_t strlcpy(char *d, const char *s, size_t n) { size_t l = strlen(s); if(n) { size_t k = l < n ? l : n - 1; memcpy(d, s, k); d[k] = 0; } return l; }
 size_t strlcat(char *d, const char *s, size_t n) { size_t l = strnlen(d, n); return l == n ? n + strlen(s) : l + strlcpy(d + l, s, n - l); }
 char *strdup(const char *s) { size_t n = strlen(s) + 1; char *p = malloc(n); return p ? memcpy(p, s, n) : NULL; }
@@ -531,6 +547,9 @@ struct passwd *getpwnam(const char *n) { (void)n; return NULL; }
 struct passwd *getpwent(void) { return NULL; }
 void setpwent(void) {}
 void endpwent(void) {}
+/* only the C locale, as newlib has: the system's own setlocale is for the whole process, and with "" a computer set to German or French would have
+   MMBasic itself read and print numbers with a comma from then on */
+char *setlocale(int c, const char *n) { (void)c; return !n || !*n || !strcmp(n, "C") || !strcmp(n, "POSIX") ? "C" : NULL; }
 char *nl_langinfo(nl_item i) {
     static const char *const s[] = {"US-ASCII", "%a %b %e %H:%M:%S %Y", "%m/%d/%y", "%H:%M:%S", "%I:%M:%S %p", "AM", "PM", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
         "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
