@@ -49,6 +49,26 @@ int OsRunEnd(OsRun *q, int stop) {              /* its exit code; stop: it and a
     return (int)code;
 }
 
+/* the ports in the registry's own list: all of Wine's, whose devices have no names (a user's report, December 2026), and in Windows those of drivers that are not in the
+   Ports class. In Wine the name is Linux's, "/dev/ttyUSB0". (One that has been given already is passed over by OsComName.) */
+static int ComOther(int k, char *port, char *name) {
+    static const WCHAR where[] = L"HARDWARE\\DEVICEMAP\\SERIALCOMM"; WCHAR v[256], w[64]; HKEY key; char *u, *(CDECL *unixname)(LPCWSTR); int found = 0;
+    if(RegOpenKeyExW(HKEY_LOCAL_MACHINE, where, 0, KEY_READ, &key)) return 0;
+    for(DWORD i = 0; ; i++) {
+        DWORD n = 256, m = sizeof(w) - 2, t; memset(w, 0, sizeof(w)); port[0] = name[0] = 0;
+        LSTATUS e = RegEnumValueW(key, i, v, &n, NULL, &t, (BYTE *)w, &m);
+        if(e == ERROR_MORE_DATA) continue;
+        if(e) break;
+        if(t == REG_SZ) WideCharToMultiByte(437, 0, w, -1, port, 16, NULL, NULL);
+        if(_strnicmp(port, "COM", 3) || k--) continue;
+        WCHAR dev[80] = L"\\\\.\\"; wcscat(dev, w);
+        *(FARPROC *)&unixname = GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "wine_get_unix_file_name");
+        if(unixname && (u = unixname(dev)) != NULL) { snprintf(name, 200, "%s", u); HeapFree(GetProcessHeap(), 0, u); }
+        found = 1; break;
+    }
+    RegCloseKey(key);
+    return found;
+}
 /* a serial port and its name in Windows, "COM3" and "USB Serial Device": k from 0; 0 at the end */
 static int ComName(int k, char *port, char *name) {
     static const GUID ports = {0x4D36E978, 0xE325, 0x11CE, {0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18}};
@@ -64,7 +84,7 @@ static int ComName(int k, char *port, char *name) {
         found = 1; break;
     }
     SetupDiDestroyDeviceInfoList(s);
-    return found;
+    return found || ComOther(k, port, name);
 }
 int OsComName(int k, char *port, char *name) {              /* (by their numbers) */
     char p[20], q[256]; int was = 0;
@@ -85,6 +105,7 @@ int OsEnv(const char *name, char *b, int n) {
     return 1;
 }
 int64_t OsCounter(void) { LARGE_INTEGER n; QueryPerformanceCounter(&n); return n.QuadPart; }
+int64_t OsCounterRate(void) { LARGE_INTEGER n; QueryPerformanceFrequency(&n); return n.QuadPart; }
 
 /* the program named when MMBasic was started: its whole Windows path, in UTF-8, and what follows it; NULL: none */
 const char *OsStartFile(const char **args) {

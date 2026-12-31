@@ -140,7 +140,7 @@ int OsRunRead(OsRun *q, char *b, int n);
 int OsRunEnd(OsRun *q, int stop);
 int OsComName(int k, char *port, char *name);
 int OsEnv(const char *name, char *b, int n);
-int64_t OsCounter(void);
+int64_t OsCounter(void); int64_t OsCounterRate(void);      /* and how much it counts in a second */
 extern int OsArgc; extern char **OsArgv;
 const char *OsStartFile(const char **args);
 const char *OsHomeDir(void);                                    /* Documents\MMBasic, made if need be */

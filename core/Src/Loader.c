@@ -155,7 +155,7 @@ static int ld_getc(void) {
 }
 static void ld_delay(uint32_t us) {                                 // (not uSec: its 16-bit count ends early across
     uint64_t end = MicrosNow() + us;                                // TIM16's wrap at 50000)
-    while(MicrosNow() < end) {}
+    while(MicrosNow() < end) if(MicrosNow() + 1500 < end) WinRelax();
 }
 // the date and time as DATE$ and TIME$ give them: local time (Clock.c). Read from the clock now: the counters are
 // what the last TIME$, file or status line left there, which in a program can be long ago
@@ -454,7 +454,7 @@ static int ldvmode;                                                 // the progr
 static void ld_frame(void) {                                       // the next frame's start, or 50 ms
     uint64_t end = MicrosNow() + 50000;
     pagesetdone = 0;
-    while(!pagesetdone && MicrosNow() < end) {}
+    while(!pagesetdone && MicrosNow() < end) WinRelax();
 }
 static int ld_dma2dbusy(void);
 /* Depth 12 (version 17, Peter 9 Nov 2026, for an Amiga's 12-bit colours): the mode laid out as 16-bit, two bytes a
@@ -1775,46 +1775,47 @@ static int ld_touch(int t[3]) {
     return 1;
 }
 
+#include "app_wait.h"
 static const struct cmm2_services ldsvc = {
     .version = CMM2IMG_API_VERSION, .size = sizeof(struct cmm2_services),
-    .con_putc = ld_putc, .con_puts = ld_puts, .con_getc = ld_getc,
-    .micros = MicrosNow, .delay_us = ld_delay, .datetime = ld_datetime,
-    .file_open = ld_open, .file_close = ld_close, .file_read = ld_read, .file_write = ld_write, .file_seek = ld_seek,
+    .con_putc = w_putc, .con_puts = w_puts, .con_getc = w_getc,
+    .micros = w_micros, .delay_us = w_delay, .datetime = ld_datetime,
+    .file_open = ld_open, .file_close = ld_close, .file_read = w_read, .file_write = w_write, .file_seek = w_seek,
     .file_tell = ld_tell, .file_size = ld_size, .file_sync = ld_sync, .file_remove = ld_remove,
     .file_rename = ld_rename, .dir_make = ld_mkdir, .dir_open = ld_opendir, .dir_read = ld_readdir,
     .dir_close = ld_closedir,
-    .poll = ld_poll, .leave = ld_leaveprog, .cpu_hz = ld_cpuhz, .alloc = LoaderAlloc, .release = LoaderRelease,
-    .opl_new = ld_oplnew, .opl_write = ld_oplwrite, .opl_generate = ld_oplgen, .opl_free = ld_oplfree,
-    .video_mode = ld_vmode, .video_palette = ld_palette, .video_wait = ld_frame, .keys_held = ld_keys,
+    .poll = w_poll, .leave = ld_leaveprog, .cpu_hz = ld_cpuhz, .alloc = LoaderAlloc, .release = LoaderRelease,
+    .opl_new = ld_oplnew, .opl_write = w_oplwrite, .opl_generate = ld_oplgen, .opl_free = ld_oplfree,
+    .video_mode = ld_vmode, .video_palette = ld_palette, .video_wait = ld_frame, .keys_held = w_keys,
     .audio_start = ld_astart, .audio_stop = ld_astop, .audio_lock = ld_alock, .audio_unlock = ld_aunlock,
     .music_play = ld_mplay, .music_stop = OPLStreamStop, .music_volume = OPLStreamVolume, .music_pause = OPLStreamPause,
-    .music_playing = OPLStreamPlaying, .music_rate = ld_mrate,
-    .mouse = ld_mouse, .mouse_set = ld_mouseset, .con_screen = ld_conscreen,
-    .break_take = ld_breaktake, .file_stat = ld_stat,
+    .music_playing = w_musicplaying, .music_rate = ld_mrate,
+    .mouse = w_mouse, .mouse_set = ld_mouseset, .con_screen = ld_conscreen,
+    .break_take = w_breaktake, .file_stat = ld_stat,
     .video_scaled = ld_vscaled, .frame_hook = ld_framehook, .dma2d_copy = ld_dma2dcopy, .dma2d_busy = ld_dma2dbusy,
-    .pin_setup = ld_pinsetup, .pin_read = ld_pinread, .pin_write = ld_pinwrite, .adc_read = ld_adcread,
+    .pin_setup = ld_pinsetup, .pin_read = ld_pinread, .pin_write = w_pinwrite, .adc_read = ld_adcread,
     .pwm_set = ld_pwmset, .pwm_stop = ld_pwmstop, .i2c_open = ld_i2copen, .i2c_close = ld_i2cclose,
     .i2c_xfer = ld_i2cxfer, .spi_open = ld_spiopen, .spi_close = ld_spiclose, .spi_xfer = ld_spixfer,
-    .com_open = ld_comopen, .com_close = ld_comclose, .com_write = ld_comwrite, .com_read = ld_comread,
-    .com_avail = ld_comavail, .io_error = ld_ioerror,
-    .keys_raw = ld_keysraw,
-    .gfx_cls = ld_gcls, .gfx_pixel = ld_gpixel, .gfx_line = ld_gline, .gfx_box = ld_gbox, .gfx_rbox = ld_grbox,
+    .com_open = ld_comopen, .com_close = ld_comclose, .com_write = w_comwrite, .com_read = w_comread,
+    .com_avail = w_comavail, .io_error = ld_ioerror,
+    .keys_raw = w_keysraw,
+    .gfx_cls = ld_gcls, .gfx_pixel = w_gpixel, .gfx_line = ld_gline, .gfx_box = ld_gbox, .gfx_rbox = ld_grbox,
     .gfx_circle = ld_gcircle, .gfx_triangle = ld_gtriangle, .gfx_text = ld_gtext, .gfx_font = ld_gfont,
     .gfx_colour = ld_gcolour, .gfx_read = ld_gread, .gfx_write = ld_gwrite, .gfx_save = ld_gsave,
     .dir_change = ld_chdir, .dir_current = ld_getcwd,
     .mem_copy = memcpy, .mem_fill = memset, .mem_move = memmove,   // (Memory.c's, in ITCM)
     .libm = &ldlibm,
     .basic_cmd = ld_basic, .gfx_target = ld_gtarget, .font_size = ld_fontsize, .font_define = ld_fontdef,
-    .basic_eval = ld_eval, .sound_state = ld_soundstate, .basic_prep = ld_prep, .basic_exec = ld_exec,
-    .image_resize = ld_resize, .gamepad = USBGamepadState, .com_connected = ld_comconnected, .gamepad_axes = USBGamepadAxes,
+    .basic_eval = ld_eval, .sound_state = w_soundstate, .basic_prep = ld_prep, .basic_exec = w_exec,
+    .image_resize = ld_resize, .gamepad = w_gamepad, .com_connected = w_comconnected, .gamepad_axes = w_gamepadaxes,
     .dma2d_copy_nc = ld_dma2dcopync, .file_truncate = ld_truncate, .rtc_alarm = ld_rtcalarm,
-    .net_poll = LoaderNetPoll, .net_join = LoaderNetJoin, .net_leave = LoaderNetLeave, .net_ifconfig = LoaderNetIfconfig,
+    .net_poll = w_netpoll, .net_join = LoaderNetJoin, .net_leave = LoaderNetLeave, .net_ifconfig = LoaderNetIfconfig,
     .net_dns = LoaderNetDns, .sock_open = LoaderSockOpen, .sock_bind = LoaderSockBind,
     .sock_connect = LoaderSockConnect, .sock_listen = LoaderSockListen, .sock_accept = LoaderSockAccept,
-    .sock_send = LoaderSockSend, .sock_recv = LoaderSockRecv, .sock_state = LoaderSockState,
+    .sock_send = w_socksend, .sock_recv = w_sockrecv, .sock_state = w_sockstate,
     .sock_close = LoaderSockClose, .led = ld_led, .gp_pin = ld_gppin,
-    .picture_info = ld_picinfo, .picture_decode = ld_picdecode, .clock_ntp = ld_clockntp, .touch = ld_touch,
-    .clock_utc = ld_clockutc, .clock_zone = ld_clockzone, .clock_to_utc = ld_clocktoutc,
+    .picture_info = ld_picinfo, .picture_decode = ld_picdecode, .clock_ntp = ld_clockntp, .touch = w_touch,
+    .clock_utc = w_clockutc, .clock_zone = ld_clockzone, .clock_to_utc = ld_clocktoutc,
     .tls_ca = LoaderTlsCa, .sock_tls = LoaderSockTls,
 };
 

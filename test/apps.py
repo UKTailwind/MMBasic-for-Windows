@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """apps.py [-v]: loadable programs and modules, tested on this PC. test/svc.c (every service of the CMM2's table), the ways a program ends and
 goes wrong, the CMM2's own example programs and USER module, the network against servers here, and what the loader refuses."""
-import os, re, shutil, socket, subprocess, sys, threading, time
+import os, platform, re, shutil, socket, subprocess, sys, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); CMM2 = os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); EX = os.path.join(CMM2, "tools", "sdk", "examples")
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.join(ROOT, "tools"))
 from conport import Con; from job import EXENAME, WSL, wsl, drive
@@ -39,7 +39,8 @@ def main():
         if V or not ok: print("ok " if ok else "BAD", line, "" if ok else "(no %r)" % (want,)); print("     " + o.strip()[-1200:].replace("\n", "\n     "))
     do('RUN "svc.app"', r"\d+ right, 0 wrong", 25)
     do('RUN "svc.app", net %d' % PORT, r"\d+ right, 0 wrong", 25)
-    for k, a in (("write", "address &H00001234"), ("null", "address &H00000000"), ("jump", "at &H70000000"), ("stack", "fault &H10000"), ("sound", "address &H00000000")): do('RUN "svc.app", ' + k, ["Restarted after a crash in svc.app", a])
+    ARM = platform.machine() == "aarch64"       # (there an address is always in a register, so what is at 0 and a little above is memory, as on a CMM2; a PC's compiler puts these addresses into the instruction)
+    for k, a in (("write", "address &H00001234"), ("null", "address &H00000000"), ("jump", "at &H70000000"), ("stack", "fault &H10000"), ("sound", "address &H00000000")): do('RUN "svc.app", ' + k, {"write": r"\d+ right, 0 wrong", "null": r"\n0\n", "sound": "Restarted after a crash in svc.app"}[k] if ARM and k in ("write", "null", "sound") else ["Restarted after a crash in svc.app", a])
     do('RUN "svc.app", abort', "ended with code 134"); do('RUN "svc.app", error', "Not a command"); do('RUN "svc.app", spin', "", 1); do("^C", "ended with code 3")
     do('RUN "hello.app", one "two three"', [r'argv\[2\] = "two three"', "read back: written by hello.app, pi is 3.141593"]); do('RUN "hello.app", leave', "ended with code 42", no="not reached"); do('RUN "hello.app", code', "ended with code 7")
     do('RUN "tztest.app"', "services 27"); do('RUN "oplbench.app", 1', "in flash: "); do('RUN "arm.app"', "This program is for the CMM2, not MMBasic for (Windows|Linux)"); do('RUN "pico.app"', "for the PicoMite"); do('RUN "text.app"', "Not a loadable program"); do('RUN "none.app"', "ould not find|annot find")

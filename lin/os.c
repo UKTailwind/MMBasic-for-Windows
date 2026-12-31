@@ -265,6 +265,7 @@ uint64_t OsMicros(void) {
 int64_t OsTimeUTC(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return t.tv_sec * 1000000LL + t.tv_nsec / 1000; }
 int OsZoneOffset(int64_t utc) { time_t t = utc; struct tm m; return localtime_r(&t, &m) ? (int)m.tm_gmtoff : 0; }
 int64_t OsCounter(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
+int64_t OsCounterRate(void) { return 1000000000; }
 void OsSleepMs(int ms) {                        /* (the tick's signal does not cut it short) */
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);

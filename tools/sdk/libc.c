@@ -45,6 +45,7 @@ typedef struct blk { size_t size, before; struct blk *next, *prev; } blk;       
 #define LEAST 48
 #define BINS 64
 static blk *bin[BINS]; static uint64_t binmap; static blk *last;                /* last: the block that ends the heap */
+static char *top; static size_t others;                                         /* top: where it ends, but for a head's room kept free there */
 #define SIZE(b) ((b)->size & ~15ull)
 #define AFTER(b) ((blk *)((char *)(b) + SIZE(b)))
 static int binof(size_t n) { int l = 63 - __builtin_clzll(n); l = (l - 5) * 2 + ((n >> (l - 1)) & 1); return l < 0 ? 0 : l >= BINS ? BINS - 1 : l; }
@@ -71,13 +72,22 @@ void *malloc(size_t n) {
     if(!b) { uint64_t m = k >= 63 ? 0 : binmap & ~((2ull << k) - 1); if(m) b = bin[__builtin_ctzll(m)]; }
     if(b) out(b);
     else {                                                                      /* the heap made longer */
-        size_t have = last && !(last->size & 1) ? last->size : 0, want = n - have, more = want < 0x10000 ? 0x10000 : (want + 15) & ~15ull;
-        if(!last) { uintptr_t at = (uintptr_t)sys_sbrk(0); if(at & 15) sys_sbrk(16 - (at & 15)); }
-        char *p = sys_sbrk(more);
+        /* a program may take memory by sbrk itself (the browser's own reserve): then what comes now does not follow the heap's end. All between is made one block in use, whose
+           head goes where room was kept for it. (Till 31 December 2026 the heap took it for its own, and wrote there) */
+        char *at = sys_sbrk(0), *p; int follows = top && at == top + HEAD;
+        size_t have = follows && !(last->size & 1) ? last->size : 0, want = follows ? n - have : n + HEAD + (-(uintptr_t)at & 15), more = want < 0x10000 ? 0x10000 + (want & 15) : (want + 15) & ~15ull;
+        if(!follows && (((uintptr_t)at + more) & 15)) more += 16 - (((uintptr_t)at + more) & 15);
+        p = sys_sbrk(more);
         if(p == (char *)-1 && more > want) p = sys_sbrk(more = want);
         if(p == (char *)-1) { errno = ENOMEM; return NULL; }
         if(have) { b = last; out(b); b->size += more; }
-        else { b = (blk *)p; b->size = more; b->before = last ? SIZE(last) : 0; last = b; }
+        else if(follows) { b = (blk *)top; b->size = more; b->before = SIZE(last); last = b; }
+        else {
+            size_t skip = -(uintptr_t)p & 15; b = (blk *)(p + skip); b->size = (more - skip - HEAD) & ~15ull; b->before = 0;
+            if(top) { blk *f = (blk *)top; f->size = (size_t)((char *)b - top) | 1; f->before = SIZE(last); b->before = SIZE(f); others += SIZE(f); }
+            last = b;
+        }
+        top = (char *)last + SIZE(last);
     }
     split(b, n); b->size |= 1;
     return (char *)b + HEAD;
@@ -108,6 +118,7 @@ struct mallinfo mallinfo(void) {
         if(b->size & 1) m.uordblks += n; else { m.fordblks += n; m.ordblks++; if(b == last) m.keepcost = n; }
         if(!b->before) break;
     }
+    m.uordblks -= others; m.arena -= others;
     return m;
 }
 int malloc_trim(size_t pad) { (void)pad; return 0; }

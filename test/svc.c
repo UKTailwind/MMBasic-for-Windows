@@ -5,6 +5,8 @@
      RUN "svc.app", write|null|jump|abort|divide|stack|spin|sound   ends as each says: for the loader's own checks */
 #include <stdio.h>
 #include <stdlib.h>
+#include <malloc.h>
+#include <stddef.h>
 #include <string.h>
 #include <math.h>
 #include <time.h>
@@ -55,6 +57,22 @@ static void memory(void) {
     char *big = malloc(100 << 20); T(big != NULL); if(big) { big[(100 << 20) - 1] = 1; free(big); }
     const struct cmm2_libm *m = cmm2->libm; T(m->sin(1) == sin(1) && m->pow(2, 10) == 1024 && m->fmod(7, 4) == 3 && m->floor(-1.5) == -2 && m->atan2(1, 1) > .785);
     volatile int zero = 0, least = 0x80000000, less = -1; volatile unsigned uz = 0; I(5 / zero, 0); volatile unsigned uq = 5u / uz; I(uq, 0); I(5 % zero, 5); I(least / less, least); volatile long long lz = 0; I(7LL / lz, 0);      /* as an ARM divides */
+}
+/* malloc, realloc and free in any order, while the program takes memory by sbrk itself, as the browser does: every byte of all of it stays as it was written */
+void *sbrk(ptrdiff_t n);
+static void heap(void) {
+    static struct { uint8_t *p; int n; } s[400], own[40]; unsigned r = 1; int wrong = 0, owned = 0; size_t was = mallinfo().uordblks;
+    for(int i = 0; i < 60000; i++) {
+        r = r * 1103515245u + 12345; int k = (r >> 8) % 400, n = (r >> 17) % 7 ? (r >> 20) % 300 : (r >> 12) % 20000; uint8_t v = (uint8_t)(k * 7 + 1);
+        if(i % 1500 == 700 && owned < 40) { n = n * 3 + 1; void *q = sbrk(n); if(q == (void *)-1) wrong++; else { own[owned].p = q; own[owned].n = n; memset(q, 200 + owned % 50, n); owned++; } continue; }
+        if(s[k].p) for(int j = 0; j < s[k].n; j++) if(s[k].p[j] != v) { wrong++; break; }
+        if(s[k].p && r & 0x40) { int o = s[k].n; uint8_t *q = realloc(s[k].p, n + 1); if(!q) { wrong++; continue; } for(int j = 0; j < o && j <= n; j++) if(q[j] != v) { wrong++; break; } s[k].p = q; }
+        else { free(s[k].p); s[k].p = malloc(n + 1); if(!s[k].p) { wrong++; continue; } }
+        s[k].n = n + 1; memset(s[k].p, v, n + 1); if((uintptr_t)s[k].p & 15) wrong++;
+    }
+    for(int k = 0; k < 400; k++) free(s[k].p);
+    for(int k = 0; k < owned; k++) for(int j = 0; j < own[k].n; j++) if(own[k].p[j] != 200 + k % 50) { wrong++; break; }
+    I(wrong, 0); T(owned >= 39); I(mallinfo().uordblks, was);
 }
 static void screen(void) {
     int w = 0, h = 0; uint8_t p[12], pal[6] = {255, 0, 0, 0, 0, 255}; uint64_t t;
@@ -134,7 +152,7 @@ int main(int argc, char **argv) {
     if(!strcmp(a, "error")) { cmm2->basic_cmd("FROGS"); printf("%s\n", cmm2->io_error()); return 0; }
     if(!strcmp(a, "tls")) return tls(argv[2], argv[3]);
     if(!strcmp(a, "net")) net(atoi(argv[2]));
-    else { console(); files(); memory(); screen(); cmm2->basic_cmd("MODE 1,8"); sound(); inputs(); if(!setjmp(J)) longjmp(J, 1); else good++; }
+    else { console(); files(); memory(); heap(); screen(); cmm2->basic_cmd("MODE 1,8"); sound(); inputs(); if(!setjmp(J)) longjmp(J, 1); else good++; }
     printf("%d right, %d wrong\n", good, bad);
     return bad;
 }

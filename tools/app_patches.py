@@ -20,6 +20,8 @@ PATCHES = {
                      (("", "", "long(number)", " "), ("ln", "", "long(number)", " "), ("", "unsigned ", "(unsigned long)(number)", " "), ("ln", "unsigned ", "(unsigned long)(number)", "\t"))],
                  "pico-spec/src/MemESP.cpp": [("sub", 'sizeof(mem_desc_int_t) == 12', 'sizeof(mem_desc_int_t) == 8 + sizeof(void *)')],
                  "pico-spec/src/Tape.cpp": [("sub", "        size_t size;\n        if (f_read(&tape, sch,", "        UINT size;\n        if (f_read(&tape, sch,")]},
+    # (GCC for a 64-bit ARM stops at an argument whose type says aligned(1); that processor takes such an access as it is)
+    "pc386": {"tiny386/fast/fast.h": [("sub", "#if defined(__mips__) || defined(I386_ALIGNED_ONLY)", "#if defined(__mips__) || defined(I386_ALIGNED_ONLY) && !defined(__aarch64__)")]},
     # its makers of Thumb code off, the general way to find the registers, the stack where it is, and @micropython.native taken as plain Python
     "micropython": {"ports/cmm2/Makefile": [("sub", "shared/runtime/gchelper_native.c", "shared/runtime/gchelper_generic.c")],
                     "ports/cmm2/mpconfigport.h": [("sub", "#define MICROPY_EMIT_THUMB                      (1)", "#define MICROPY_EMIT_THUMB                      (0)"),

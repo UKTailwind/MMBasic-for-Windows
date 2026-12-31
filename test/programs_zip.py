@@ -19,8 +19,8 @@ def one(k, name):
     for n in Z.namelist():
         if n == name or f and n.startswith(f): Z.extract(n, home)
     apps = [n for n in Z.namelist() if f and n.startswith(f) and n.endswith(".app")]; cmd, want = SAY.get(name, ('RUN "%s"' % (os.path.basename(apps[0]) if apps else name), ""))
-    r = shot.Run(exe=EXE, home=home, port=3100 + k, args=["-local"]); time.sleep(.8); r.read(.3)
-    if f: r.send('CHDIR "A:/%s"' % name); r.read(.3)
+    r = shot.Run(exe=EXE, home=home, port=3100 + k, args=["-local"]); time.sleep(.8); r.read(3)
+    if f: r.send('CHDIR "A:/%s"' % name); r.read(2)
     o = ""; L = cmd.split("\r")
     for x in L: r.send(x); o += r.read(9 if len(L) == 1 else 1.5)
     shot.shot(r.h, T + "/%s.png" % name); o = strip(o + r.read(.5)); ex = r.p.poll(); r.close(); open(T + "/%s.txt" % name, "w", encoding="utf-8").write(o)

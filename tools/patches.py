@@ -127,6 +127,22 @@ PATCHES = {
         # a program puts the mouse somewhere: Windows' pointer too (win/input.c)
         ("sub", "    mousestruct[c].ax = x < 0 ? 0 : x >= HRes ? HRes - 1 : x;\n    mousestruct[c].ay = y < 0 ? 0 : y >= VRes ? VRes - 1 : y;\n", "    WinMouseTo(c, x < 0 ? 0 : x >= HRes ? HRes - 1 : x, y < 0 ? 0 : y >= VRes ? VRes - 1 : y);\n"),
         ("sub", "    m[0] = mousestruct[c].ax;\n", "    WinAppMouse = 1;\n    m[0] = mousestruct[c].ax;\n"),
+        # a program that only waits gives the PC its time back (win/app_wait.h)
+        ("sub", 'static const struct cmm2_services ldsvc = {', '#include "app_wait.h"\nstatic const struct cmm2_services ldsvc = {'),
+        ("sub", '    while(MicrosNow() < end) {}\n}\n// the date and time as DATE$', '    while(MicrosNow() < end) if(MicrosNow() + 1500 < end) WinRelax();\n}\n// the date and time as DATE$'),
+        ("sub", '    while(!pagesetdone && MicrosNow() < end) {}', '    while(!pagesetdone && MicrosNow() < end) WinRelax();'),
+        *[("sub", a, b) for a, b in (
+            ('con_putc = ld_putc', 'con_putc = w_putc'), ('con_puts = ld_puts', 'con_puts = w_puts'), ('con_getc = ld_getc', 'con_getc = w_getc'),
+            ('.micros = MicrosNow', '.micros = w_micros'), ('.delay_us = ld_delay', '.delay_us = w_delay'), ('.file_read = ld_read', '.file_read = w_read'), ('.file_write = ld_write', '.file_write = w_write'),
+            ('.file_seek = ld_seek', '.file_seek = w_seek'), ('.poll = ld_poll', '.poll = w_poll'), ('.opl_write = ld_oplwrite', '.opl_write = w_oplwrite'),
+            ('.keys_held = ld_keys', '.keys_held = w_keys'), ('.music_playing = OPLStreamPlaying', '.music_playing = w_musicplaying'), ('.mouse = ld_mouse', '.mouse = w_mouse'),
+            ('.break_take = ld_breaktake', '.break_take = w_breaktake'), ('.pin_write = ld_pinwrite', '.pin_write = w_pinwrite'), ('.com_write = ld_comwrite', '.com_write = w_comwrite'),
+            ('.com_read = ld_comread', '.com_read = w_comread'), ('.com_avail = ld_comavail', '.com_avail = w_comavail'), ('.keys_raw = ld_keysraw', '.keys_raw = w_keysraw'),
+            ('.gfx_pixel = ld_gpixel', '.gfx_pixel = w_gpixel'), ('.sound_state = ld_soundstate', '.sound_state = w_soundstate'), ('.basic_exec = ld_exec', '.basic_exec = w_exec'),
+            ('.gamepad = USBGamepadState', '.gamepad = w_gamepad'), ('.com_connected = ld_comconnected', '.com_connected = w_comconnected'), ('.gamepad_axes = USBGamepadAxes', '.gamepad_axes = w_gamepadaxes'),
+            ('.net_poll = LoaderNetPoll', '.net_poll = w_netpoll'), ('.sock_send = LoaderSockSend', '.sock_send = w_socksend'), ('.sock_recv = LoaderSockRecv', '.sock_recv = w_sockrecv'),
+            ('.sock_state = LoaderSockState', '.sock_state = w_sockstate'), ('.touch = ld_touch', '.touch = w_touch'), ('.clock_utc = ld_clockutc', '.clock_utc = w_clockutc'),
+        )],
         # the DMA2D's copies: made at once, a row at a time
         ("sub", "    a = s & ~31u;     ", "    for(a = 0; a < h; a++) memmove((char *)dst + a * dp, (const char *)src + a * sp, w);\n    return 0;\n    a = s & ~31u;     "),
         ("cut", "LoaderModuleLoad"),
