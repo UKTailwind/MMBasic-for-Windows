@@ -686,7 +686,7 @@ if(_excep_code == RESTART_BOOT0){
   ShortScroll = Option.showstatus;
   PeripheralBusSpeed=SystemCoreClock/2;
   ticks_per_microsecond=PeripheralBusSpeed/1000000;
-  PinDef = (struct s_PinDef *)PinDef40;
+  PinDef = WinPinDef(PinDef40);
   SDspeedRun = SDIOcard ? 0 : Option.SDspeed;                     // OPTION SD TIMING as this start finds it (mmc_stm32.c):
                                                                   // ignored with the card on SDMMC1 (docs/G3_SDIO_Plan.md)
   xchg_byte=(SDspeedRun==0 ? xchg_bitbang : xchg_spi);

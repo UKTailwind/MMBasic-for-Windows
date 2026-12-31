@@ -42,7 +42,8 @@ def tree(rel, s):
 def limit(name): return ("re", r"^(\s*#define\s+%s\s+)\d+\b" % name, r"\g<1>(WinLim.%s)" % WINLIM[name])
 MSP = '__asm volatile("MRS %0, msp" : "=r"('                       # the stack pointer read: win/cpu.h's WinSP()
 
-NO_PINS = "cmd_(?:pin|setpin|pulse|port|ir|bitbang|humid|ws2812|bitstream|i2c|i2c_2|i2c_3|DAC|ADC|onewire|ds18b20|pwm|spi|spi_2|can|slew|stepper|TMC22xx|JumpToBootloader)|fun_(?:pin|port|distance|pulsin|ds18b20|spi|spi_2|spi2|nunchuck|classic)"
+NO_PINS = "cmd_(?:i2c_3|DAC|ADC|can|slew|stepper|TMC22xx|JumpToBootloader)"
+PI_PINS = "cmd_pin|fun_pin|cmd_setpin|cmd_pulse|cmd_port|fun_port|cmd_ir|cmd_bitbang|cmd_humid|cmd_ws2812|cmd_bitstream|cmd_i2c|cmd_i2c_2|cmd_onewire|cmd_pwm|cmd_spi|fun_spi|cmd_spi_2|fun_spi2|fun_distance|fun_pulsin|fun_nunchuck|fun_classic|fun_ds18b20|cmd_ds18b20"         # (these work where there is a Raspberry Pi's connector: win/pins.c)
 
 PATCHES = {
     "Drivers/CMSIS/Include/core_cm7.h": [("re", r"^(__NO_RETURN __STATIC_INLINE void __NVIC_SystemReset\(void\)\n\{)", r"extern void OsReset(void);\n\1 OsReset();")],
@@ -59,7 +60,8 @@ PATCHES = {
         ("re", r"(    char type;[^\n]*\n)    char level;([^\n]*\n)(    unsigned char size;[^\n]*\n)    char dummy;\n", r"\1\3    unsigned short level;\2"),
         ("sub", "#define SLOTRECBASE (SRAMBASE + MAXLOCALVARS *", "#define SLOTRECBASE (SRAMBASE + TOP_MAXLOCALVARS *")],
     # what needs a board's pins: the words stay, and say so when they are run (win/wincmd.c)
-    "Inc/allcommands.h": [("re", r"^(\s*\{\s*\"[^\"]+\",.*[\s,])(?:%s)(\s*,?\s*\})" % NO_PINS, r"\1WinNoHardware\2", 35)],
+    "Inc/allcommands.h": [("re", r"^(\s*\{\s*\"[^\"]+\",.*[\s,])(?:%s)(\s*,?\s*\})" % NO_PINS, r"\1WinNoHardware\2", 8),
+        ("re", r"^(\s*\{\s*\"[^\"]+\",.*[\s,])(%s)(\s*,?\s*\})" % PI_PINS, r"\1Pin_\2\3", 27)],
     "Inc/Commands.h": [("re", r"^    char level;", "    unsigned short level;", 2)],
     "Inc/IOPorts.h": [("sub", "#define RAM(a)  (", "#define RAM(a)  (WinHeapHas(a) || ")],
     "Inc/Symbols.h": [("sub", "#define SYM_LEVELS 112 ", "#define SYM_LEVELS (TOP_MAXGOSUB + 16) ")],
@@ -208,8 +210,8 @@ PATCHES = {
         ("sub", "        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc", "        WinPasteTo = 0;\n        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc"),
         ("sub", "while(GetuSec() < t) CheckAbort();", "while(GetuSec() < t) { CheckAbort(); if(GetuSec() + 1500 < t) WinRelax(); }"),
     ],
-    "Src/MiscSTM32.c": [("sub", "void cmd_device(void){\n\tchar *tp;\n", "void cmd_device(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !checkstring(cmdline, \"GAMEPAD\")) WinNoHardware();\n"),
-        ("sub", "void cmd_Controller(void){\n\tchar *tp;\n", "void cmd_Controller(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\")) WinNoHardware();\n"),
+    "Src/MiscSTM32.c": [("sub", "void cmd_device(void){\n\tchar *tp;\n", "void cmd_device(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !checkstring(cmdline, \"GAMEPAD\") && !WinPinsThere()) WinNoHardware();\n"),
+        ("sub", "void cmd_Controller(void){\n\tchar *tp;\n", "void cmd_Controller(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !WinPinsThere()) WinNoHardware();\n"),
         ("sub", "    mode = getint(argv[0], 1, MAX_MODES);\n", "    mode = WinModeAsked(argv[0], argc > 1 && *argv[2] ? argv[2] : NULL, MAX_MODES);\n"),
         ("sub", "            Option.mode=19;\n            Option.editfont=1;\n        } else error(\"Invalid mode\");", "            Option.mode=19;\n            Option.editfont=1;\n        } else if(checkstring(tp, \"21\")) {\n            Option.mode=21;\n            Option.editfont=3;\n        } else if(checkstring(tp, \"22\")) {\n            Option.mode=22;\n            Option.editfont=7;\n        } else error(\"Invalid mode\");"),
         ("sub", "{18, \"1024x600\"}, {19, \"720x400\"}};", "{18, \"1024x600\"}, {19, \"720x400\"}, {21, \"1920x1000\"}, {22, \"480x320\"}};"),
@@ -231,7 +233,7 @@ PATCHES = {
     "Src/FileManager.c": [("sub", "        routinechecks();\n        c = MMInkey();\n        if (c == ESC)", "        routinechecks();\n        c = MMInkey();\n        if (c == -1) WinRelax();\n        if (c == ESC)")],
     "Src/Timers.c": [("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0)],
     "Src/USBKeyboard.c": [("sub", "static bool USBenabled = false;", "bool USBenabled = false;"), ("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0)],
-    "Src/I2C.c": [("re", r"(static int i2c_transfer\([^\n]*\{\n\tI2C_TypeDef \*r = h->Instance;\n)", r"\1\tif(WinNoDevice(timeout)) return i2c_fail(r, held, 1);\n")],
+    "Src/I2C.c": [("re", r"(static int i2c_transfer\([^\n]*\{\n\tI2C_TypeDef \*r = h->Instance;\n)", r"\1\tif(1) return WinI2c(h, held, addr8, buf, n, rd, hold, timeout);\n")],
     "Src/Rgb121.c": [("sub", "LTDC_Layer1->CLUTWR = ((uint32_t)k << 24) | (CLUT[k] & 0xFFFFFF);", "WinClut(k, CLUT[k]);", 2)],     # a write to the controller's table
     "Src/KeyboardMap.c": [                                          # the letters of Windows' own keyboard layout
         ("sub", "keyCode == USB_HID_KEYBOARD_KEYPAD_KEYPAD_NUM_LOCK_AND_CLEAR)\n\t\treturn 0;\n",
@@ -337,3 +339,40 @@ void BtService(void) {}
     "Src/net/LoaderNet.c": [("cut", "SWPMI1_IRQHandler", "LoaderNetPumpEntry"),
         ("sub", "/* SWPMI1_IRQHandler: the Windows layer's */", "void SWPMI1_IRQHandler(void) {}"), ("sub", "/* LoaderNetPumpEntry: the Windows layer's */", "void LoaderNetPumpEntry(void) {}")],
 }
+
+# the pins: win/pins.c (a Raspberry Pi's connector, with Linux)
+for f, l in {
+    'Src/External.c': [
+        ('sub', 'void ExtCfg(int pin, int cfg, int option) {\n\tuint32_t edge = GPIO_MODE_IT_RISING, pull = GPIO_PULLDOWN;      // a counting input\'s, unless SETPIN CIN says\n\tint i;\n\n    if(IsInvalidPin(pin)) error("Invalid pin");\n', 'void ExtCfg(int pin, int cfg, int option) {\n\tuint32_t edge = GPIO_MODE_IT_RISING, pull = GPIO_PULLDOWN;      // a counting input\'s, unless SETPIN CIN says\n\tint i;\n\n    if(WinPinsThere() && cfg == EXT_NOT_CONFIG && IsInvalidPin(pin)) return;\n    if(IsInvalidPin(pin)) error("Invalid pin");\n'),
+        ('sub', 'void initExtIO(void) {\n\tint i;\n', 'void initExtIO(void) {\n\tint i;\n\tWinPinsGo();\n'),
+        ('re', '(PinDef\\[(\\w+)\\]\\.sfr)->ODR \\^= (PinDef\\[\\2\\]\\.bitnbr);', 'WinPinsNot(\\1, \\3);', 0),
+        ('re', 'PinDef\\[pin\\]\\.sfr->IDR & PinDef\\[pin\\]\\.bitnbr', 'WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)', 0),
+        ('sub', 'GPPortReg[i]->ODR : GPPortReg[i]->IDR;', 'GPPortReg[i]->ODR : WinPinsIn(GPPortReg[i], 0xFFFF);'),
+        ('sub', '    PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR);\n', '    if(!WinPinsThere()) { PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR); }\n'),
+        ('sub', '\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\tcase TRISCLR:\n', '\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\t\treturn;\n\tcase TRISCLR:\n'),
+        ('sub', 'void IRSendSignal(int pin, int half_cycles) {\n', 'void IRSendSignal(int pin, int half_cycles) {\n    if(WinPinsThere()) { WinIrPulses(pin, half_cycles); return; }\n'),
+        ('sub', '    \tp-=(nbr*colours);\n', '    \tp-=(nbr*colours);\n    \tif(WinWs2812(pin, (uint8_t *)p, nbr*colours, T1H, T1L, T0H)) return;\n'),
+    ],
+    'Src/MM_Misc.c': [
+        ('sub', 'v = ExtInp(inttbl[i].pin);', 'v = WinPinNow(inttbl[i].pin);'),
+    ],
+    'Src/main.c': [
+        ('sub', 'PinDef = (struct s_PinDef *)PinDef40;', 'PinDef = WinPinDef(PinDef40);'),
+    ],
+    'Src/I2C.c': [
+        ('sub', 'static void i2c_release(I2C_HandleTypeDef *h, int *held) {\n', 'static void i2c_release(I2C_HandleTypeDef *h, int *held) {\n\tif(1) { WinI2cRelease(h, held); return; }\n'),
+        ('re', '    PinSetBit\\((P_I2C\\d?_SDA), TRISSET\\);\\n    if\\(PinRead\\(\\1\\) == 0\\) \\{', '    if(!WinPinsThere()) PinSetBit(\\1, TRISSET);\\n    if(!WinPinsThere() && PinRead(\\1) == 0) {', 0),
+    ],
+    'Src/SPI.c': [
+        ('sub', 'static uint32_t SpiPrescaler(int speed) {\n', 'static uint32_t SpiPrescaler(int speed) {\n    WinSpiHz = speed;\n'),
+        ('re', '        while\\(nbr--\\) \\{\\n\\s*mybuff\\.aTxBuffer=\\*d\\+\\+;\\n\\s*HAL_SPI_Transmit\\((&hspi\\d), mybuff\\.cTxBuffer,1, 5000\\);\\n\\s*\\}\\n', '        (void)mybuff; WinSpiMany(\\1, d, nbr, 0);\\n', 0),
+        ('re', '        for\\(i = 0; i < nbr; i\\+\\+\\) \\{\\n\\s*mybuff\\.aRxBuffer=0;\\n\\s*HAL_SPI_TransmitReceive\\((&hspi\\d), mybuff\\.cRxBuffer, mybuff\\.cRxBuffer, 1, 5000\\);[^\\n]*\\n\\s*rbuf\\[i\\] = mybuff\\.aRxBuffer;\\n\\s*\\}\\n', '        (void)mybuff; (void)i; WinSpiMany(\\1, rbuf, nbr, 1);\\n', 0),
+    ],
+    'Src/Loader.c': [
+        ('sub', 'return (PinDef[pin].sfr->IDR & PinDef[pin].bitnbr) != 0;', 'return WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr) != 0;'),
+        ('sub', '        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {', '        if(mode == CMM2_PIN_OD) WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, pull == CMM2_PULL_UP ? 1 : pull == CMM2_PULL_DOWN ? 2 : 0);\n        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {'),
+    ],
+    'Src/Onewire.c': [
+        ('re', '(int ow_readBit\\(int pin\\) \\{\\n\\tint result;\\n)', "\\1\tif(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)\n\t\tPinSetBit(pin, ODCSET);\n\t\tPinSetBit(pin, LATCLR);\n\t\tuSec(2);\n\t\tPinSetBit(pin, LATSET);\n\t\tuSec(7);\n\t\tresult = PinRead(pin);\n\t\tuSec(55);\n\t\treturn result;\n\t}\n"),
+    ],
+}.items(): PATCHES.setdefault(f, []).extend(l)

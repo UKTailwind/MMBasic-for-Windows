@@ -837,6 +837,7 @@ static int ld_pinsetup(int gp, int mode, int pull) {
     if(r == 0) {
         if(mode == CMM2_PIN_OFF) ldpins &= ~(1ULL << gp);
         else ldpins |= 1ULL << gp;
+        if(mode == CMM2_PIN_OD) WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, pull == CMM2_PULL_UP ? 1 : pull == CMM2_PULL_DOWN ? 2 : 0);
         if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {        // (version 22: an open-drain line's pull, which SETPIN
             GPIO_TypeDef *g = PinDef[pin].sfr;                      // has not: a software I2C's lines, as the PC3's bus has
             int b = __builtin_ctz(PinDef[pin].bitnbr);              // its pull-ups)
@@ -858,7 +859,7 @@ static int ld_gppin(int gp) {
 static int ld_pinread(int gp) {
     int pin = GPPinNone(gp);
     if(!pin) return -1;
-    return (PinDef[pin].sfr->IDR & PinDef[pin].bitnbr) != 0;
+    return WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr) != 0;
 }
 static void ld_pinwrite(int gp, int v) {
     int pin = GPPinNone(gp), c;

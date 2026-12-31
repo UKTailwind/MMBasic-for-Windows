@@ -4459,7 +4459,7 @@ __attribute__((noinline)) char *IntScan(void) {
     }
     for(i = 0; i < NBRINTERRUPTS; i++) {                            // scan through the interrupt table
 		if(inttbl[i].pin != 0) {                                    // if this entry has an interrupt pin set
-			v = ExtInp(inttbl[i].pin);								// get the current value of the pin
+			v = WinPinNow(inttbl[i].pin);								// get the current value of the pin
 			// check if interrupt occured
 			if((inttbl[i].lohi == T_HILO && v < inttbl[i].last) || (inttbl[i].lohi == T_LOHI && v > inttbl[i].last) || (inttbl[i].lohi == T_BOTH && v != inttbl[i].last)) {
 				if(!IntMay(inttbl[i].intp)) continue;               // (its thread cannot take it now: the edge kept, Thread.c)

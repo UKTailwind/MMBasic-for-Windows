@@ -1,8 +1,9 @@
 /* Linux: the serial ports, for win/com.c. A port's number, for OPEN "COMn:...", is by a fixed rule, as Linux gives them names and not numbers:
-       COM1 on    /dev/ttyUSB0 on     a USB adapter's (CH340, FTDI, CP210x, PL2303)
+       COM1, 2    /dev/ttyS0, 1       the computer's own; on a Raspberry Pi COM1 is the one on pins 8 and 10 of its connector, and there is no COM2
+       COM4 on    /dev/ttyUSB0 on     a USB adapter's (CH340, FTDI, CP210x, PL2303): as a CMM2's USB serial devices
        COM21 on   /dev/ttyACM0 on     what is a serial port itself on USB (a Pico, an Arduino, a CMM2's own USB socket)
-       COM41 on   /dev/ttyS0 on       the computer's own
-       COM61 on   /dev/ttyAMA0 on     a Raspberry Pi's own
+       COM41 on   /dev/ttyS0 on       the computer's others
+       COM61 on   /dev/ttyAMA0 on     a Raspberry Pi's others
        COM81 on   /dev/rfcomm0 on     by Bluetooth
    Each open port has a thread that reads it into a ring and one that writes from a ring; the interpreter's thread is at the other end of both,
    so no lock is needed. */
@@ -30,7 +31,7 @@ typedef struct {
 static Com *Ports[OSCOMS + 1];
 volatile int OsComNews;                         /* something has come, or gone, or a port was lost */
 #define BARRIER() __atomic_thread_fence(__ATOMIC_SEQ_CST)
-static const struct { const char *name; int from, n; } Rule[] = {{"ttyUSB", 1, 20}, {"ttyACM", 21, 20}, {"ttyS", 41, 20}, {"ttyAMA", 61, 20}, {"rfcomm", 81, 20}};
+static const struct { const char *name; int from, n; } Rule[] = {{"ttyUSB", 4, 17}, {"ttyACM", 21, 20}, {"ttyS", 41, 20}, {"ttyAMA", 61, 20}, {"rfcomm", 81, 20}};
 
 static const char *TestPort(int n) {            /* -compipe n=/dev/pts/5,m=/dev/pts/6: ports that are something else, for tests */
     static char name[OSCOMS + 1][64];
@@ -43,7 +44,12 @@ static const char *TestPort(int n) {            /* -compipe n=/dev/pts/5,m=/dev/
     return NULL;
 }
 static int Name(int n, char *dev) {             /* its name in /dev, or 0: no such number */
-    for(unsigned i = 0; i < sizeof(Rule) / sizeof(Rule[0]); i++) if(n >= Rule[i].from && n < Rule[i].from + Rule[i].n) return sprintf(dev, "%s%d", Rule[i].name, n - Rule[i].from);
+    const char *own = OsPinSerial();
+    if(n == 1 || n == 2) return OsPins() ? (n == 1 && own ? sprintf(dev, "%s", own) : 0) : sprintf(dev, "ttyS%d", n - 1);
+    for(unsigned i = 0; i < sizeof(Rule) / sizeof(Rule[0]); i++) if(n >= Rule[i].from && n < Rule[i].from + Rule[i].n) {
+        int k = sprintf(dev, "%s%d", Rule[i].name, n - Rule[i].from);
+        return OsPins() ? (own && !strcmp(own, dev) ? 0 : k) : n == 41 || n == 42 ? 0 : k;       /* (not a second time) */
+    }
     return 0;
 }
 static int Line(const char *path, char *b, int n) {         /* a file's first line */

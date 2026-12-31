@@ -57,7 +57,22 @@ int WinIsConst(const void *p);                  /* in the program's code or cons
 uint32_t WinScanline(void);
 void WinClut(int n, uint32_t rgb);
 void WinPins(void *port, uint32_t bsrr);
-int WinNoDevice(uint32_t timeout);
+void WinPinsNot(void *port, uint32_t bits);     /* pins.c */
+uint32_t WinPinsIn(void *port, uint32_t bits);
+void WinPinPull(void *port, uint32_t bit, int pull);
+int WinPinsThere(void); void WinPinsGo(void);
+#define WIN_PIN_WORDS(X) X(cmd_pin) X(fun_pin) X(cmd_setpin) X(cmd_pulse) X(cmd_port) X(fun_port) X(cmd_ir) X(cmd_bitbang) X(cmd_humid) X(cmd_ws2812) X(cmd_bitstream) X(cmd_i2c) X(cmd_i2c_2) X(cmd_onewire) X(cmd_pwm) X(cmd_spi) X(fun_spi) X(cmd_spi_2) X(fun_spi2) X(fun_distance) X(fun_pulsin) X(fun_nunchuck) X(fun_classic) X(fun_ds18b20) X(cmd_ds18b20)
+#define X(f) void Pin_##f(void);
+WIN_PIN_WORDS(X)                                /* (the commands and functions themselves where there are pins, and WinNoHardware where not) */
+#undef X
+struct s_PinDef; struct s_PinDef *WinPinDef(const struct s_PinDef *def);
+int64_t WinPinNow(int pin);
+int WinI2c(void *h, int *held, uint16_t addr8, uint8_t *buf, int n, int rd, int hold, uint32_t timeout);
+void WinI2cRelease(void *h, int *held);
+extern int WinSpiHz;
+void WinSpiMany(void *h, uint32_t *d, uint32_t n, int rd);
+int WinWs2812(int pin, const uint8_t *p, int n, int t1h, int t1l, int t0h);
+void WinIrPulses(int pin, int halves);
 int WinKeyChar(int key, int mods);              /* input.c: the letter, from Windows' keyboard layout; -1: the firmware's own */
 unsigned char WinKeyPress(int key, int mods);
 int WinDriveThere(int letter);                  /* A: (and B:) always; the others as Windows has them */

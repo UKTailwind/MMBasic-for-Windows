@@ -16,6 +16,8 @@ void WinHwDone(void);
 uint32_t WinHw(uint32_t address);
 extern int WinHwUsed;                           /* the program looked at a register since this was last cleared */
 int WinTimerIs(void *timer);
+extern uint64_t WinBack; void WinCount5(void);                       /* hal.c, for pins.c */
+void WinPinTick(void); void WinPinEdges(void); void WinPinsReset(void); void WinCountStart(int on);
 uint32_t WinCycles(void), WinScanline(void);
 const cmm2win_services *WinHwServices(void);
 #endif

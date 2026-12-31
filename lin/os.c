@@ -87,7 +87,7 @@ void OsFatal(const char *msg) {
     if(!OsOptionText("console") && !OsOptionText("background")) OsWindowMessage(msg);
     _exit(3);
 }
-void OsExit(int code) { Stopped = 1; OsConsoleRestore(); _exit(code); }
+void OsExit(int code) { Stopped = 1; OsConsoleRestore(); OsPinsEnd(); _exit(code); }
 static int NoWindow;                            /* there is no desktop: as with -console */
 const char *OsOptionText(const char *name) {
     if(NoWindow && !strcasecmp(name, "console")) return "";
@@ -257,6 +257,7 @@ void OsLibFree(void *v) { Lib *l = v; KeepLib(l->at, l->size); l->size = 0; }
 void OsGuard(void *p, int on) { mprotect(AT(((uintptr_t)p + Page - 1) & ~(uintptr_t)(Page - 1)), Page, on ? PROT_NONE : PROT_READ | PROT_WRITE); }
 
 /* ---- time ---- */
+uint64_t OsMicrosOf(uint64_t ns) { return (ns - (uint64_t)Start.tv_sec * 1000000000 - Start.tv_nsec) / 1000; }        /* (Linux's monotonic clock's) */
 uint64_t OsMicros(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -373,6 +374,7 @@ static void OnTick(int sig, siginfo_t *si, void *v) {
     (void)sig; (void)si;
     if(WinPrimask && !(ResetAsked && now - AskedAt > 1000000)) { WinTickDue = 1; errno = e; return; }
     WinTickDue = 0;
+    if(OsPinNews) { WinInISR = 15; WinPinEdges(); WinInISR = 0; }              /* (a pin has changed: not only each millisecond) */
     if(!due) due = now;
     if(now < due) { errno = e; return; }
     ms = 1 + (int)((now - due) / 1000);

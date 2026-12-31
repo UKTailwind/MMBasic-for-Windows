@@ -1317,7 +1317,7 @@ static void WiiPico(char *tp, int nunchuck){
    [CLASSIC] and DEVICE NUNCHUCK (the Wii connector: WiiPico above), MOUSE, GAMEPAD, HUMID, WS2812 and BITSTREAM. */
 void cmd_device(void){
 	char *tp;
-	if(!checkstring(cmdline, "MOUSE") && !checkstring(cmdline, "GAMEPAD")) WinNoHardware();
+	if(!checkstring(cmdline, "MOUSE") && !checkstring(cmdline, "GAMEPAD") && !WinPinsThere()) WinNoHardware();
 	if((tp = checkstring(cmdline, "WII CLASSIC")) || (tp = checkstring(cmdline, "WII"))) WiiPico(tp, 0);
 	else if((tp = checkstring(cmdline, "NUNCHUCK"))) WiiPico(tp, 1);
 	else if((tp = checkstring(cmdline, "MOUSE"))) { cmdline = tp; cmd_usbmouse(); }
@@ -1334,7 +1334,7 @@ void cmd_device(void){
 
 void cmd_Controller(void){
 	char *tp;
-	if(!checkstring(cmdline, "MOUSE")) WinNoHardware();
+	if(!checkstring(cmdline, "MOUSE") && !WinPinsThere()) WinNoHardware();
 	tp=checkstring(cmdline, "NUNCHUK");
 	if(tp){
 		cmd_nunchuck(tp);

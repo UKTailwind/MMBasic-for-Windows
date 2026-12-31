@@ -479,8 +479,8 @@ void i2c_enable(int bps) {
     HAL_I2C_DeInit(&hi2c1);
     ExtCfg(P_I2C_SDA, EXT_NOT_CONFIG, 0);
     ExtCfg(P_I2C_SCL, EXT_NOT_CONFIG, 0);
-    PinSetBit(P_I2C_SDA, TRISSET);
-    if(PinRead(P_I2C_SDA) == 0) {
+    if(!WinPinsThere()) PinSetBit(P_I2C_SDA, TRISSET);
+    if(!WinPinsThere() && PinRead(P_I2C_SDA) == 0) {
     	int i;
         // it appears as if something is holding SLA low
         // try pulsing the clock to get rid of it
@@ -505,8 +505,8 @@ void i2c2_enable(int bps) {
     HAL_I2C_DeInit(&hi2c4);
     ExtCfg(P_I2C2_SDA, EXT_NOT_CONFIG, 0);
     ExtCfg(P_I2C2_SCL, EXT_NOT_CONFIG, 0);
-    PinSetBit(P_I2C2_SDA, TRISSET);
-    if(PinRead(P_I2C2_SDA) == 0) {
+    if(!WinPinsThere()) PinSetBit(P_I2C2_SDA, TRISSET);
+    if(!WinPinsThere() && PinRead(P_I2C2_SDA) == 0) {
         int i;
         // it appears as if something is holding SLA low
         // try pulsing the clock to get rid of it
@@ -531,8 +531,8 @@ void i2c3_enable(int bps) {
     HAL_I2C_DeInit(&hi2c2);
     ExtCfg(P_I2C3_SDA, EXT_NOT_CONFIG, 0);
     ExtCfg(P_I2C3_SCL, EXT_NOT_CONFIG, 0);
-    PinSetBit(P_I2C3_SDA, TRISSET);
-    if(PinRead(P_I2C3_SDA) == 0) {
+    if(!WinPinsThere()) PinSetBit(P_I2C3_SDA, TRISSET);
+    if(!WinPinsThere() && PinRead(P_I2C3_SDA) == 0) {
         int i;
         // it appears as if something is holding SLA low
         // try pulsing the clock to get rid of it
@@ -630,7 +630,7 @@ static int i2c_fail(I2C_TypeDef *r, int *held, int result) {
 
 static int i2c_transfer(I2C_HandleTypeDef *h, int *held, uint16_t addr8, uint8_t *buf, int n, int rd, int hold, uint32_t timeout) {
 	I2C_TypeDef *r = h->Instance;
-	if(WinNoDevice(timeout)) return i2c_fail(r, held, 1);
+	if(1) return WinI2c(h, held, addr8, buf, n, rd, hold, timeout);
 	uint32_t t0 = HAL_GetTick();
 	int i, chunk = n > 255 ? 255 : n;
 #define I2C_LATE (timeout && HAL_GetTick() - t0 > timeout)
@@ -671,6 +671,7 @@ static int i2c_transfer(I2C_HandleTypeDef *h, int *held, uint16_t addr8, uint8_t
 
 // a bus kept by option 1 let go: the stop it was waiting for (before CHECK and CLOSE, and at the end of a program)
 static void i2c_release(I2C_HandleTypeDef *h, int *held) {
+	if(1) { WinI2cRelease(h, held); return; }
 	I2C_TypeDef *r = h->Instance;
 	uint32_t t = HAL_GetTick();
 	if(!*held) return;

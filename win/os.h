@@ -142,6 +142,28 @@ int OsComName(int k, char *port, char *name);
 int OsEnv(const char *name, char *b, int n);
 int64_t OsCounter(void); int64_t OsCounterRate(void);      /* and how much it counts in a second */
 extern int OsArgc; extern char **OsArgv;
+/* os_pins.c: a Raspberry Pi's connector, its lines by their GPIO numbers (win/pins.c); there is none elsewhere */
+enum { OSPIN_FREE, OSPIN_IN, OSPIN_OUT, OSPIN_DRAIN };          /* (DRAIN: open drain) */
+enum { OSPIN_FLOAT, OSPIN_UP, OSPIN_DOWN };
+enum { OSPIN_RISE = 1, OSPIN_FALL = 2, OSPIN_QUIET = 4 };       /* (QUIET: counted, for OsPinLevel, but no interrupt) */
+typedef struct { uint8_t gpio, rise; int n; uint64_t at; } OsEdge;              /* so many changes; when, by OsMicros() */
+extern volatile int OsPinNews;                  /* there are some */
+int OsPins(void);                               /* 0, or which Raspberry Pi: 3, 4, 5 */
+const char *OsPinSet(int gpio, int mode, int pull, int level, int edges);       /* NULL, or why not */
+void OsPinPut(int gpio, int level);
+int OsPinGet(int gpio);
+int OsPinLevel(int gpio, uint32_t *changes);    /* as last seen to change */
+int OsPinEdge(OsEdge *e);
+const char *OsPwmCan(int gpio, uint64_t period);                /* in nanoseconds */
+void OsPwm(int gpio, uint64_t period, uint64_t high);
+const char *OsPulses(int gpio, const uint8_t *p, int n, int a, int b, int c);
+int OsI2cOpen(int bus, const char **why);       /* 1; 0, and why: NULL if it is only not switched on */
+void OsI2cClose(int bus);
+int OsI2cXfer(int bus, int addr, const uint8_t *w, int wn, uint8_t *r, int rn, uint32_t timeout);
+int OsSpiOpen(int bus, int mode, const char **why);
+void OsSpiClose(int bus);
+int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n);
+int OsTemperature(double *t);                   /* this computer's, in degrees: 0, not known */
 const char *OsStartFile(const char **args);
 const char *OsHomeDir(void);                                    /* Documents\MMBasic, made if need be */
 #ifdef __linux__

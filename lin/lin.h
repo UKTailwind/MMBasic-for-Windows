@@ -10,6 +10,7 @@ pthread_t OsThreadOf(void *(*fn)(void *), void *arg);         /* one to be waite
 int OsWaitFor(volatile uint32_t *n, uint32_t was, int ms);      /* until *n is no longer what it was: 0, not in time */
 void OsWake(volatile uint32_t *n);              /* adds 1 to it and wakes who waits; from a handler too */
 void OsTickWake(void);
+void OsPinsEnd(void); void WinPinEdges(void); const char *OsPinSerial(void);        /* os_pins.c, win/pins.c */
 #define ORDER() __atomic_thread_fence(__ATOMIC_SEQ_CST)  /* between a ring's place and what is there, a word that says "done" and what was done: an ARM processor keeps no order of its own */
 #define setpriority_self(n) syscall(SYS_setpriority, 0, 0, n)       /* (this thread's; refused to most users, and no harm) */
 #ifdef __x86_64__

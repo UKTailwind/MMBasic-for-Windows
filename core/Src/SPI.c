@@ -69,6 +69,7 @@ extern SPI_HandleTypeDef hspi1;
 // replaces was made for a 50 MHz clock, and at the 64 MHz that 199ba1d gave the SPI ports for a day it gave up to 28%
 // more than asked (800 kHz asked gave 1 MHz), 28 Nov 2026. Appendix D lists the speeds.
 static uint32_t SpiPrescaler(int speed) {
+    WinSpiHz = speed;
     static const uint32_t pre[] = {SPI_BAUDRATEPRESCALER_2, SPI_BAUDRATEPRESCALER_4, SPI_BAUDRATEPRESCALER_8,
                                    SPI_BAUDRATEPRESCALER_16, SPI_BAUDRATEPRESCALER_32, SPI_BAUDRATEPRESCALER_64,
                                    SPI_BAUDRATEPRESCALER_128, SPI_BAUDRATEPRESCALER_256};
@@ -96,10 +97,7 @@ void cmd_spi1(char *spi) {
     	}mybuff;
        if(ExtCurrentConfig[SPI_OUT_PIN] != EXT_COM_RESERVED) error("Not open");
         d = GetSendDataList(p, &nbr);
-        while(nbr--) {
-        	mybuff.aTxBuffer=*d++;
-        	HAL_SPI_Transmit(&hspi1, mybuff.cTxBuffer,1, 5000);
-        }
+        (void)mybuff; WinSpiMany(&hspi1, d, nbr, 0);
         return;
     }
 
@@ -113,11 +111,7 @@ void cmd_spi1(char *spi) {
         unsigned int *rbuf, i;
         if(ExtCurrentConfig[SPI_OUT_PIN] != EXT_COM_RESERVED) error("Not open");
         rbuf = GetReceiveDataBuffer(p, &nbr, &dest);
-        for(i = 0; i < nbr; i++) {
-        	mybuff.aRxBuffer=0;
-        	HAL_SPI_TransmitReceive(&hspi1, mybuff.cRxBuffer, mybuff.cRxBuffer, 1, 5000);   // 0 out (HAL 1.11: Receive no longer sends)
-        	rbuf[i] = mybuff.aRxBuffer;
-        }
+        (void)mybuff; (void)i; WinSpiMany(&hspi1, rbuf, nbr, 1);
         PutCommsRxData(&dest, rbuf);
         return;
     }
@@ -202,10 +196,7 @@ void cmd_spi2(char *spi) {
     	}mybuff;
        if(ExtCurrentConfig[SPI2_OUT_PIN] != EXT_COM_RESERVED) error("Not open");
         d = GetSendDataList(p, &nbr);
-        while(nbr--) {
-        	mybuff.aTxBuffer=*d++;
-        	HAL_SPI_Transmit(&hspi2, mybuff.cTxBuffer,1, 5000);
-        }
+        (void)mybuff; WinSpiMany(&hspi2, d, nbr, 0);
         return;
     }
 
@@ -219,11 +210,7 @@ void cmd_spi2(char *spi) {
         unsigned int *rbuf, i;
         if(ExtCurrentConfig[SPI2_OUT_PIN] != EXT_COM_RESERVED) error("Not open");
         rbuf = GetReceiveDataBuffer(p, &nbr, &dest);
-        for(i = 0; i < nbr; i++) {
-        	mybuff.aRxBuffer=0;
-        	HAL_SPI_TransmitReceive(&hspi2, mybuff.cRxBuffer, mybuff.cRxBuffer, 1, 5000);   // 0 out (HAL 1.11: Receive no longer sends)
-        	rbuf[i] = mybuff.aRxBuffer;
-        }
+        (void)mybuff; (void)i; WinSpiMany(&hspi2, rbuf, nbr, 1);
         PutCommsRxData(&dest, rbuf);
         return;
     }

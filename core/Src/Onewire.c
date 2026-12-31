@@ -541,6 +541,16 @@ void ow_writeBit(int pin, int bit) {
 // so we directly use the core timer for short delays
 int ow_readBit(int pin) {
 	int result;
+	if(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)
+		PinSetBit(pin, ODCSET);
+		PinSetBit(pin, LATCLR);
+		uSec(2);
+		PinSetBit(pin, LATSET);
+		uSec(7);
+		result = PinRead(pin);
+		uSec(55);
+		return result;
+	}
 
 	PinSetBit(pin, LATCLR);											// drive pin low
     uSec(3);

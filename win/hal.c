@@ -41,7 +41,8 @@ static Timer T[] = {
 #define NT (sizeof(T) / sizeof(T[0]))
 static Timer *Find(void *t) { for(unsigned i = 0; i < NT; i++) if(T[i].t == t) return &T[i]; return NULL; }
 int WinTimerIs(void *t) { return Find(t) != NULL; }
-static uint64_t Ticks(Timer *t) { return t->on ? (OsMicros() - t->start) * 240 / (t->t->PSC + 1) : t->held; }
+uint64_t WinBack;                               /* how long ago what an interrupt is about happened: a pin's change (pins.c) */
+static uint64_t Ticks(Timer *t) { return t->on ? (OsMicros() - WinBack - t->start) * 240 / (t->t->PSC + 1) : t->held; }
 uint32_t WinTimerGet(void *timer) {
     Timer *t = Find(timer);
     if(!t) return 0;
@@ -53,11 +54,12 @@ void WinTimerSet(void *timer, uint32_t v) {
     Timer *t = Find(timer);
     if(!t) return;
     t->held = v;
-    t->start = OsMicros() - (uint64_t)v * (t->t->PSC + 1) / 240;
+    t->start = OsMicros() - WinBack - (uint64_t)v * (t->t->PSC + 1) / 240;
 }
 static void Start(TIM_HandleTypeDef *h, int it) {
     Timer *t = Find(h->Instance);
     if(!t) return;
+    if(t->t == TIM2) { WinCountStart(1); return; }          /* (it counts pin 18's edges, not the time) */
     if(!t->on) { t->start = OsMicros() - (uint64_t)t->held * (t->t->PSC + 1) / 240; t->on = 1; }
     if(it) { t->it = 1; t->t->DIER |= TIM_DIER_UIE; }
     t->t->CR1 |= TIM_CR1_CEN;
@@ -80,6 +82,7 @@ HAL_StatusTypeDef HAL_TIM_Base_Stop(TIM_HandleTypeDef *h) { Stop(h); return HAL_
 HAL_StatusTypeDef HAL_TIM_Base_Stop_IT(TIM_HandleTypeDef *h) { Stop(h); return HAL_OK; }
 HAL_StatusTypeDef HAL_TIM_Base_DeInit(TIM_HandleTypeDef *h) { Stop(h); return HAL_OK; }
 int WinTimerOn(void *timer, int *it) { Timer *t = Find(timer); *it = t->it; return t->on; }
+void WinCount5(void) { if(++T[1].held == 0) T[1].irq(); }
 static void TimersRun(void) {
     uint64_t now = OsMicros();
     for(unsigned i = 0; i < NT; i++) {
@@ -268,39 +271,6 @@ static void PendingRun(void) {
     if((SCB->ICSR & SCB_ICSR_PENDSVSET_Msk) && !WinBasepri) { SCB->ICSR &= ~SCB_ICSR_PENDSVSET_Msk; PendSV_Handler(); }
 }
 
-/* ---- pins: there are none. An input reads as pulled up, an output as what was written ---- */
-GPIO_PinState HAL_GPIO_ReadPin(const GPIO_TypeDef *p, uint16_t pin) { return p->IDR & pin ? GPIO_PIN_SET : GPIO_PIN_RESET; }
-void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState s) { if(s) p->ODR |= pin, p->IDR |= pin; else p->ODR &= ~pin, p->IDR &= ~pin; }
-
-/* the buses have nothing on them */
-#define NONE(t) { (void)h; return t; }
-void WinPins(void *port, uint32_t v) {          /* a write to BSRR: these high, those low */
-    GPIO_TypeDef *p = port;
-    p->ODR = (p->ODR & ~(v >> 16)) | (v & 0xFFFF); p->IDR = (p->IDR & ~(v >> 16)) | (v & 0xFFFF);
-}
-void HAL_GPIO_Init(GPIO_TypeDef *p, const GPIO_InitTypeDef *g) {
-    if((g->Mode & 3) == 1) p->IDR = (p->IDR & ~g->Pin) | (p->ODR & g->Pin);
-    else if(g->Pull == GPIO_PULLDOWN) p->IDR &= ~g->Pin; else p->IDR |= g->Pin;
-    GPIOF->IDR &= ~(1u << 9);                   /* wired to ground, as a G2's and a G3's */
-}
-int WinNoDevice(uint32_t timeout) { (void)timeout; return 1; }  /* I2C: nothing answers */
-
-/* the ADC: every input is at 0 V, read at once */
-void HAL_NVIC_ClearPendingIRQ(IRQn_Type n) { (void)n; }
-HAL_StatusTypeDef HAL_ADC_Init(ADC_HandleTypeDef *h) NONE(HAL_OK)
-HAL_StatusTypeDef HAL_ADC_DeInit(ADC_HandleTypeDef *h) NONE(HAL_OK)
-HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *h, ADC_ChannelConfTypeDef *c) NONE(HAL_OK)
-HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *h) { h->Instance->ISR |= ADC_ISR_EOC | ADC_ISR_EOS; return HAL_OK; }
-HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *h, uint32_t t) NONE(HAL_OK)
-uint32_t HAL_ADC_GetValue(const ADC_HandleTypeDef *h) { h->Instance->ISR &= ~(ADC_ISR_EOC | ADC_ISR_EOS); return 0; }
-
-HAL_StatusTypeDef HAL_I2C_Master_Transmit(I2C_HandleTypeDef *h, uint16_t a, uint8_t *d, uint16_t n, uint32_t t) NONE(HAL_ERROR)
-HAL_StatusTypeDef HAL_I2C_Master_Receive(I2C_HandleTypeDef *h, uint16_t a, uint8_t *d, uint16_t n, uint32_t t) NONE(HAL_ERROR)
-HAL_StatusTypeDef HAL_I2C_IsDeviceReady(I2C_HandleTypeDef *h, uint16_t a, uint32_t n, uint32_t t) NONE(HAL_ERROR)
-HAL_StatusTypeDef HAL_I2C_Master_Transmit_IT(I2C_HandleTypeDef *h, uint16_t a, uint8_t *d, uint16_t n) NONE(HAL_ERROR)
-HAL_StatusTypeDef HAL_I2C_Master_Receive_IT(I2C_HandleTypeDef *h, uint16_t a, uint8_t *d, uint16_t n) NONE(HAL_ERROR)
-HAL_I2C_StateTypeDef HAL_I2C_GetState(const I2C_HandleTypeDef *h) NONE(HAL_I2C_STATE_READY)
-HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *h, const uint8_t *t, uint8_t *r, uint16_t n, uint32_t to) { (void)h; memset(r, 0xFF, n); return HAL_OK; }
 HAL_StatusTypeDef HAL_RNG_GenerateRandomNumber(RNG_HandleTypeDef *h, uint32_t *v) { (void)h; OsRandom(v, 4); return HAL_OK; }
 uint32_t HAL_RCC_GetPCLK2Freq(void) { return 120000000; }
 uint32_t HAL_RCCEx_GetPeriphCLKFreq(uint64_t p) { (void)p; return 200000000; }
@@ -352,6 +322,7 @@ void SoundTick(void);
 void SoundReset(void);
 void WinTick(int ms) {
     if(!TickOn) return;
+    WinPinTick();
     while(ms-- > 0) SysTick_Handler();
     TimersRun();
     SoundTick();
@@ -395,6 +366,7 @@ void WinResetState(void) {
     FrameOn = FlashIrq = TickOn = 0; Tick = 0;
     LayerShown[0] = LayerShown[1] = 0;
     SoundReset();
+    WinPinsReset();
     FatReset();
     { extern void WinCmdReset(void); WinCmdReset(); }
     WinResetComs();

@@ -45,12 +45,8 @@ HAL_GPIO_EXTI_IRQHandler:
 HAL_I2CEx_ConfigAnalogFilter:
         .globl  HAL_I2CEx_ConfigDigitalFilter
 HAL_I2CEx_ConfigDigitalFilter:
-        .globl  HAL_I2C_DeInit
-HAL_I2C_DeInit:
         .globl  HAL_I2C_EV_IRQHandler
 HAL_I2C_EV_IRQHandler:
-        .globl  HAL_I2C_Init
-HAL_I2C_Init:
         .globl  HAL_LTDC_DisableCLUT
 HAL_LTDC_DisableCLUT:
         .globl  HAL_LTDC_EnableCLUT
@@ -103,12 +99,6 @@ HAL_SDRAM_Init:
 HAL_SDRAM_ProgramRefreshRate:
         .globl  HAL_SDRAM_SendCommand
 HAL_SDRAM_SendCommand:
-        .globl  HAL_SPI_DeInit
-HAL_SPI_DeInit:
-        .globl  HAL_SPI_Init
-HAL_SPI_Init:
-        .globl  HAL_SPI_Transmit
-HAL_SPI_Transmit:
         .globl  HAL_SetFMCMemorySwappingConfig
 HAL_SetFMCMemorySwappingConfig:
         .globl  HAL_TIMEx_ConfigBreakDeadTime
@@ -123,12 +113,6 @@ HAL_TIM_ConfigClockSource:
 HAL_TIM_IRQHandler:
         .globl  HAL_TIM_MspPostInit
 HAL_TIM_MspPostInit:
-        .globl  HAL_TIM_PWM_ConfigChannel
-HAL_TIM_PWM_ConfigChannel:
-        .globl  HAL_TIM_PWM_Start
-HAL_TIM_PWM_Start:
-        .globl  HAL_TIM_PWM_Stop
-HAL_TIM_PWM_Stop:
         .globl  HAL_UARTEx_DisableFifoMode
 HAL_UARTEx_DisableFifoMode:
         .globl  HAL_UARTEx_EnableFifoMode

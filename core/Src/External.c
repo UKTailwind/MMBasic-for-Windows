@@ -376,13 +376,14 @@ extern inline void PinSetBit(int pin, unsigned int offset) {
 	case LATSET:
 		WinPins(PinDef[pin].sfr, PinDef[pin].bitnbr);return;
 	case LATINV:
-		PinDef[pin].sfr->ODR ^= PinDef[pin].bitnbr;return;
+		WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);return;
 	case TRISSET:
 		GPIO_InitDef.Pull = GPIO_NOPULL; //set as input with no pullup or down
 		GPIO_InitDef.Pin = PinDef[pin].bitnbr;
 		GPIO_InitDef.Mode = GPIO_MODE_INPUT;
 		GPIO_InitDef.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
 		HAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);
+		return;
 	case TRISCLR:
 		GPIO_InitDef.Pull = GPIO_NOPULL; //set as output with no pullup or down
 		GPIO_InitDef.Pin = PinDef[pin].bitnbr;
@@ -430,7 +431,7 @@ extern inline void PinSetBit(int pin, unsigned int offset) {
 }
 // return the value of a pin's input
 int PinRead(int pin) {
-    return  PinDef[pin].sfr->IDR & PinDef[pin].bitnbr? 1: 0;
+    return  WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)? 1: 0;
 }
 // return a pointer to the pin's sfr register
 volatile unsigned int GetPinStatus(int pin) {
@@ -807,7 +808,7 @@ void fun_pin(void) {
         if(IsInvalidPin(pin)) error("Invalid pin");
         switch(ExtCurrentConfig[pin]) {
             case EXT_DIG_IN:
-            					iret = PinDef[pin].sfr->IDR & PinDef[pin].bitnbr? 1: 0;
+            					iret = WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)? 1: 0;
             					targ = T_INT;
             					return;
             case EXT_CNT_IN:
@@ -1233,6 +1234,7 @@ void IrReset(void) {
 // this modulates (at about 38KHz) the IR beam for transmit
 // half_cycles is the number of half cycles to send.  ie, 186 is about 2.4mSec
 void IRSendSignal(int pin, int half_cycles) {
+    if(WinPinsThere()) { WinIrPulses(pin, half_cycles); return; }
     while(half_cycles--) {
         PinSetBit(pin, LATINV);
         uSec(13);
@@ -1492,10 +1494,10 @@ static void Bitstream2(int pin1, int mode1, unsigned short *d1, int n1, int pin2
 		if(do2) { s2 ^= 1; if(++i2 < n2) r2 = d2[i2]; }
 		if(samepin) {                                               // one pin: the streams' levels combined, the pin
 			int c = logic == 1 ? (s1 & s2) : logic == 2 ? (s1 | s2) : (s1 ^ s2);   // changed when that changes (XOR: two
-			if(c != prev) { PinDef[pin1].sfr->ODR ^= PinDef[pin1].bitnbr; prev = c; }   // changes at once cancel)
+			if(c != prev) { WinPinsNot(PinDef[pin1].sfr, PinDef[pin1].bitnbr); prev = c; }   // changes at once cancel)
 		} else {
-			if(do1) PinDef[pin1].sfr->ODR ^= PinDef[pin1].bitnbr;   // (open-drain: low, or released)
-			if(do2) PinDef[pin2].sfr->ODR ^= PinDef[pin2].bitnbr;
+			if(do1) WinPinsNot(PinDef[pin1].sfr, PinDef[pin1].bitnbr);   // (open-drain: low, or released)
+			if(do2) WinPinsNot(PinDef[pin2].sfr, PinDef[pin2].bitnbr);
 		}
 	}
 	HAL_TIM_Base_Stop(&htim17);
@@ -1564,7 +1566,7 @@ void SerialRX(char *tp) {
 	if(argc > 9 && *argv[10]) maxchars = getint(argv[10], 1, 255);
 	if(maxchars > size) maxchars = size;
 	if(argc == 13) term = (unsigned char *)getstring(argv[12]);
-	if(!(PinDef[pin].sfr->IDR & PinDef[pin].bitnbr)) error("Framing error");
+	if(!(WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr))) error("Framing error");
 	bit = SystemCoreClock / baud;
 	CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
 	DWT->LAR = 0xC5ACCE55;                                          // (the M7's DWT is locked until this is written)
@@ -1575,18 +1577,18 @@ void SerialRX(char *tp) {
 	RxCyc64 = 0;
 	for(;;) {
 		unsigned int c = 0;
-		while(PinDef[pin].sfr->IDR & PinDef[pin].bitnbr) if(RxCycles() >= deadline) goto done;   // a start bit
+		while(WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)) if(RxCycles() >= deadline) goto done;   // a start bit
 		t = RxCycles() + bit / 2;                                   // its middle
 		if(!RxUntil(t, deadline)) goto done;
-		if(PinDef[pin].sfr->IDR & PinDef[pin].bitnbr) continue;    // (high again: a glitch)
+		if(WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)) continue;    // (high again: a glitch)
 		for(int i = 0; i < 8; i++) {                                // the 8 bits, LSB first, each at its middle
 			t += bit;
 			if(!RxUntil(t, deadline)) goto done;
-			if(PinDef[pin].sfr->IDR & PinDef[pin].bitnbr) c |= 1 << i;
+			if(WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)) c |= 1 << i;
 		}
 		t += bit;
 		if(!RxUntil(t, deadline)) goto done;
-		if(!(PinDef[pin].sfr->IDR & PinDef[pin].bitnbr)) continue; // (the stop bit low: dropped)
+		if(!(WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr))) continue; // (the stop bit low: dropped)
 		buf[++count] = c;
 		buf[0] = count;
 		if(count == maxchars) { istat = 2; break; }
@@ -1635,7 +1637,7 @@ void Bitstream(char *tp){
 	for(i=0;i<num;i++){
 		__HAL_TIM_SET_COUNTER(&htim17,0);
 	    if(i==0)__HAL_TIM_ENABLE(&htim17);
-			PinDef[pin].sfr->ODR ^= PinDef[pin].bitnbr;
+			WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);
 		now=data[i];
 		while(__HAL_TIM_GET_COUNTER(&htim17)<now){};
 	}
@@ -1770,6 +1772,7 @@ void WS2812(char *q){
     		p+=colours;
     	}
     	p-=(nbr*colours);
+    	if(WinWs2812(pin, (uint8_t *)p, nbr*colours, T1H, T1L, T0H)) return;
         __disable_irq();
         MX_TIM17_Init(1);
         HAL_TIM_Base_Start(&htim17);
@@ -1849,7 +1852,7 @@ void cmd_bitbang(void){
     	for(i=0;i<num;i++){
      		__HAL_TIM_SET_COUNTER(&htim17,0);
             if(i==0)__HAL_TIM_ENABLE(&htim17);
-       		PinDef[pin].sfr->ODR ^= PinDef[pin].bitnbr;
+       		WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);
      		now=data[i];
     		while(__HAL_TIM_GET_COUNTER(&htim17)<now){};
     	}
@@ -2190,6 +2193,7 @@ Initialise the I/O pins
 *****************************************************************************************************************************/
 void initExtIO(void) {
 	int i;
+	WinPinsGo();
 	__HAL_RCC_GPIOA_CLK_ENABLE();
 	__HAL_RCC_GPIOB_CLK_ENABLE();
 	__HAL_RCC_GPIOC_CLK_ENABLE();
@@ -2222,6 +2226,7 @@ void ExtCfg(int pin, int cfg, int option) {
 	uint32_t edge = GPIO_MODE_IT_RISING, pull = GPIO_PULLDOWN;      // a counting input's, unless SETPIN CIN says
 	int i;
 
+    if(WinPinsThere() && cfg == EXT_NOT_CONFIG && IsInvalidPin(pin)) return;
     if(IsInvalidPin(pin)) error("Invalid pin");
 
     CheckPin(pin, CP_IGNORE_INUSE | CP_IGNORE_RESERVED);
@@ -2239,7 +2244,7 @@ void ExtCfg(int pin, int cfg, int option) {
     if(pin == IRPIN) HAL_NVIC_DisableIRQ(EXTI15_10_IRQn);
 
     // make sure any pullups/pulldowns are removed in case we are changing from a digital input
-    PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR);
+    if(!WinPinsThere()) { PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR); }
 
 	for(i = 0; i < NBRINTERRUPTS; i++)
         if(inttbl[i].pin == pin)
@@ -2774,7 +2779,7 @@ static uint64_t GPGather(int odr) {
     int i, k;
     if(!GPPorts) GPMaskInit();
     for(i = 0; i < GPPorts; i++) {
-        uint32_t v = odr ? GPPortReg[i]->ODR : GPPortReg[i]->IDR;
+        uint32_t v = odr ? GPPortReg[i]->ODR : WinPinsIn(GPPortReg[i], 0xFFFF);
         for(k = 0; k < GPPortN[i]; k++) {
             int gp = GPPortGP[i][k];
             if(v & GPBit[gp]) r |= (uint64_t)1 << gp;
