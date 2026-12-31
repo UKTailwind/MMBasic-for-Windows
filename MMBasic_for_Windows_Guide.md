@@ -286,7 +286,7 @@ If drive A: has a file of the same name, such as `A:/ttf/DejaVuSans.ttf`, that o
 ## Apps
 
 The CMM2's apps are made for Windows too, from the same source. They are in `MMBasic_for_Windows_Programs.zip`, with the files they need. The
-**[App User Guide][apps]** has a chapter on each, and `README.txt` in the zip a few lines. Most are started from their own folder:
+**[App User Guide][apps]** has a chapter on each, and `README.txt` in the zip a few lines. Most are started from their own folder (`CHDIR` first):
 
 ```
 CHDIR "A:/nes"
@@ -411,7 +411,7 @@ They come before the program's name, if there is one.
 | `-mute` | no sound |
 | `-console` | no window of its own: the CMM2's serial console, in the command window it was started from. `-console -window` has both |
 | `-port n` | the serial console is a telnet port on this PC |
-| `-local` | the network is this PC only |
+| `-local` | only programs on this PC can reach its servers, and the firewall does not ask |
 | `-background` | the window does not come to the front. Pasting is off |
 | `-wav file` | the sound is written to a file too |
 | `-log file` | notes for finding faults |

@@ -124,6 +124,7 @@ written on: look at the first lines of a script.
 | `test/edit.py`, `test/edit.py edit_fm_test`, `fm_mouse_test`, `edit_heap_test` | the editor and the file manager | all pass, but for `22_usb_drive`, which needs a USB stick at C:, and the last check of `07_new_file`, whose Z: is a network drive on this PC |
 | `test/net.py` | web server, UDP, MQTT, telnet, TFTP | all right |
 | `test/apps.py` | apps, modules and every service | 32 right, 0 wrong |
+| `test/programs_zip.py ZIP` | every app of the programs zip, unpacked as a new user has it, started as its README says, with its picture | 41 programs, 0 wrong |
 | `test/hw.py` | the registers that apps use, against RM0433's rules | 51 right in each of three modes, 0 wrong |
 | `test/arm.py -n 300` | the ARM interpreter against QEMU's (`qemu-arm` in WSL): 196 kinds of instruction with made-up numbers, bit for bit, in three ways | 825,600 runs in each, 0 wrong |
 | `test/csub.py` | CSUBs, compiled for the test (`test/csub_arm.c`): every entry of the tables, interrupts, threads, errors, CTRL-C, the library, LARGE, PicoMite mode | 109 right, 0 wrong |
