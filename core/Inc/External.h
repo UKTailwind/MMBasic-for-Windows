@@ -4,7 +4,7 @@ External.h
 
 Define the MMBasic commands for reading and writing to the digital and analog input/output pins
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

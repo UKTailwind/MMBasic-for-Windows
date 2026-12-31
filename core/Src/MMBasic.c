@@ -7,7 +7,7 @@ Provides the core functions used in MMBasic.  These include parsing the command 
 words into tokens, storage and management of the program in memory, storage and management of variables,
 the expression execution engine and other useful functions.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -532,6 +532,7 @@ void ITCM_CODE ExecuteProgram(char *p) {
 					if(i >= 0) {                                    // >= 0 means it is a user defined command
 						DefinedSubFun(false, p, i, NULL, NULL, NULL, NULL);
 					}
+					else if(PicoCommand(p)) {}                      // (OPTION PICOMITE: RTC)
 					else if(!WinCommand(p))
 						error("Unknown command");
 				}
@@ -4753,6 +4754,7 @@ void error(char *msg, ...) {
         if(ConsoleRedirect && !(OptionErrorSkip && OptionErrorSkip <= 100000 && ExecDepth > ConsoleRedirectDepth))
             ConsoleRedirect = 0;
     }
+    if(strcmp(msg, "Syntax") == 0 && PicoFlavour() != PICO_NONE) msg = "Invalid syntax";   // the PicoMite's words for it
     if(MMerrno == 0) MMerrno = 16;                                  // indicate an error
     MMerrline = 0;                                                  // (the line, below, if the error is in one)
     mymemset(errstring,0,sizeof(errstring));

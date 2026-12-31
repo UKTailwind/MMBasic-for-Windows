@@ -23,7 +23,7 @@ From the [latest release](https://github.com/UKTailwind/MMBasic-for-Windows/rele
 
 It needs 64-bit Windows, and has been tried on Windows 11. The exe is not signed, so the first time Windows may warn of an unknown publisher: *More info*, then *Run anyway*.
 
-This is a release candidate, 8.00.00RC1. Please report what does not work in [Issues](https://github.com/UKTailwind/MMBasic-for-Windows/issues).
+This is a release candidate, 8.00.00RC2. Please report what does not work in [Issues](https://github.com/UKTailwind/MMBasic-for-Windows/issues).
 
 ## Manuals
 

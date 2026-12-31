@@ -33,7 +33,12 @@ USED = set()
 LIMITS = "MAXLOCALVARS MAXGLOBALVARS MAXSUBFUN MAXGOSUB MAXFORLOOPS MAXDOLOOPS MAXTEMPSTRINGS MAXOPENFILES MAX_STRUCT_TYPES MAX_STRUCT_MEMBERS".split()
 WINLIM = dict(zip(LIMITS, "locals globals subs gosubs loops loops temps files types members".split()))
 TABLE = re.compile(r"\[(%s)\b" % "|".join(LIMITS))
-def tree(rel, s): return TABLE.sub(r"[TOP_\1", s) if rel.startswith(("Src/", "Inc/")) and rel.endswith((".c", ".h", ".cpp")) else s
+YEAR = "2027"                                                       # the last year of our own copyrights, never of other people's; also in LICENSE and tools/make_programs_zip.py
+OURS = re.compile(r"^.*(?i:copyright)(?=.*(?:Geoff Graham|Peter Mather|Gerry Allardice|<COPYRIGHT HOLDERS>)).*$|^#define YEAR[123]\b.*$", re.M)
+def years(s): return OURS.sub(lambda m: re.sub(r"\b((?:19|20)\d\d)(?:-20\d\d)?\b", lambda y: y[1] + "-" + YEAR, m[0]), s)
+def tree(rel, s):
+    if not rel.startswith(("Src/", "Inc/")) or not rel.endswith((".c", ".h", ".cpp")): return s
+    return TABLE.sub(r"[TOP_\1", years(s))
 def limit(name): return ("re", r"^(\s*#define\s+%s\s+)\d+\b" % name, r"\g<1>(WinLim.%s)" % WINLIM[name])
 MSP = '__asm volatile("MRS %0, msp" : "=r"('                       # the stack pointer read: win/cpu.h's WinSP()
 
@@ -46,7 +51,7 @@ PATCHES = {
         ("sub", "PicoActive = (w != 0);", "PicoActive = (w != 0) && !own;"), ("sub", "void __attribute__((section(\".bank2\"), noinline)) DefaultModeSet(int first, int force) {\n", "void __attribute__((section(\".bank2\"), noinline)) DefaultModeSet(int first, int force) {\n\tWinModeDefault();\n"),
         ("cut", "PLL3_Config"), ("sub", "/* PLL3_Config: the Windows layer's */", "HAL_StatusTypeDef PLL3_Config(RCC_PLL3InitTypeDef *pll3, uint32_t Divider);")],
     # this version has a number of its own (Peter, 30 Dec 2026): changed here only, and the exe's properties follow (win/mmbasic.rc)
-    "Inc/Version.h": [("re", r'^#define VERSION\s+"[^"]*"', '#define VERSION         "8.00.00RC1"')],
+    "Inc/Version.h": [("re", r'^#define VERSION\s+"[^"]*"', '#define VERSION         "8.00.00RC2"')],
     "Inc/Configuration.h": [limit(n) for n in LIMITS if n != "MAXOPENFILES"],
     "Inc/Hardware_Includes.h": [("re", r"^(\s*#define PROG_FLASH_SIZE) 0x80000", r"\1 (WinLim.progsize)")],
     # a level of calls in 16 bits, not 8: OPTION MEMORY LARGE lets them nest 1000 deep
@@ -154,9 +159,9 @@ PATCHES = {
         ("sub", "spec[3] >= '0' + CDC_FIRST_COM && spec[3] < '0' + CDC_FIRST_COM + CDC_PORTS", "ComNumber(spec)"),
         ("sub", "int comnbr = spec[3] - '0', idx", "int comnbr = ComNumber(spec), idx"),
         ("sub", "spec[3] == '0' + BT_COM", "spec[3] == 1"),
-        ("sub", "error(\"No USB serial device for COM%\", comnbr);", "error(\"COM% not found\", comnbr);"),
+        ("sub", "error(\"No USB serial device for COM%\", ComShown(comnbr));", "error(\"COM% not found\", comnbr);"),
         ("sub", "static const char *CdcLineSetup(int idx, xfer_result_t *res) {\n", "static const char *CdcLineSetup(int idx, xfer_result_t *res) {\n\tconst char *why = WinComSetup(idx);\n\t*res = XFER_RESULT_SUCCESS;\n\tif(1) return why;\n"),
-        ("re", r"strcpy\(m, \"COM\"\);\n\s*IntToStr\(m \+ strlen\(m\), comnbr, 10\);\n\s*strcat\(m, \": the USB device did not accept \"\);\n[^\n]*\n[^\n]*\n", "strcpy(m, refused);\n"),
+        ("re", r"strcpy\(m, \"COM\"\);\n\s*IntToStr\(m \+ strlen\(m\), ComShown\(comnbr\), 10\);\n\s*strcat\(m, \": the USB device did not accept \"\);\n[^\n]*\n[^\n]*\n", "strcpy(m, refused);\n"),
         ("re", r"if\(tuh_cdc_mounted\(idx\)\) \{\n\s*tuh_cdc_rx_enable\(idx, false\);[^}]*\}", "WinComClose(idx);"),
     ],
     "Src/XModem.c": [("sub", "getint(argv[2],1,3)", "getint(argv[2],1,MAXCOMPORTS)"), ("sub", "if(commport==1 && com1 !=true)error(\"COM1 not open\");", "if(!CdcCom[commport - 1].open) error(\"COM% not open\", commport);"),
@@ -231,7 +236,7 @@ PATCHES = {
         ("sub", "thread's own, Thread.c)\n\t\t    } while(c == -1);", "thread's own, Thread.c)\n\t\t       if(c == -1) WinRelax();\n\t\t    } while(c == -1);"),
         ("sub", "\t\t    loopback:\n\t\t    do {\n", "\t\t    loopback:\n\t\t    WinPasteTo = 1;                                          // (a line is being typed: Ctrl+V pastes)\n\t\t    do {\n"),
         ("sub", "if(c == -1) WinRelax();\n\t\t    } while(c == -1);\n", "if(c == -1) WinRelax();\n\t\t    } while(c == -1);\n\t\t    WinPasteTo = 0;\n"),
-        ("re", r"^void uSec\(unsigned int ucnt\)\n\{[^}]*\{\}[^}]*\}", "/* uSec: the Windows layer's */"),
+        ("cut", "uSec"),
     ],
     "Src/stm32h7xx_it.c": [                                         # a fault comes to CrashRestart from win/os.c
         # a PLAY TONE that reaches its end fades over its last 5 ms, as StopAudio's sounds do: it stopped at full level, a click (FAULTS.md, 8)
@@ -291,7 +296,8 @@ void WebGiveBack(void) {}
 void BtService(void) {}
 """),
         ("sub", "    if (ThreadCount) ThreadPoll();\n", "    extern void WinNetRest(void);\n    if (ThreadCount) ThreadPoll();\n    else WinNetRest();\n"),
-        ("sub", "    if (tp) {\n        uint8_t radio = 0;\n", "    if (tp) {\n        uint8_t radio = 0;\n        error(\"Windows has charge of the radio\");\n"),
+        ("sub", "    if (tp) {\n        uint8_t radio = 0;\n", "    if (tp) {\n        uint8_t radio = 0;\n        if(PicoFlavour() != PICO_NONE) return 1;\n        error(\"Windows has charge of the radio\");\n"),
+        ("sub", "            if (*p && *p != '\\'') idle = getint((unsigned char *)p, 0, 250);\n", "            if (*p && *p != '\\'') idle = getint((unsigned char *)p, 0, 250);\n            if(PicoFlavour() != PICO_NONE) return 1;\n"),
         ("sub", "RadioBtOn() ? \"Bluetooth not available\" : \"Bluetooth is off (OPTION RADIO)\"", "\"Choose the speaker in Windows' sound settings\""),
         # OPTION WIFI: taken, so that a program that gives it runs, but the network is Windows'; the password is not kept
         ("sub", "        setwifi((unsigned char *)tp);\n", "        setwifi((unsigned char *)tp);\n        memset(Option.PASSWORD, 0, sizeof(Option.PASSWORD));\n"),

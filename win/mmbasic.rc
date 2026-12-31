@@ -16,7 +16,7 @@ BEGIN
       VALUE "ProductName", "MMBasic for Windows"
       VALUE "FileVersion", VERSION
       VALUE "ProductVersion", VERSION
-      VALUE "LegalCopyright", "Copyright 2011-2026 Geoff Graham, 2016-2026 Peter Mather, 2025-2026 Gerry Allardice"
+      VALUE "LegalCopyright", "Copyright " YEAR1 " Geoff Graham, " YEAR2 " Peter Mather, " YEAR3 " Gerry Allardice"
     END
   END
   BLOCK "VarFileInfo"

@@ -5,7 +5,7 @@ MM_Custom.c
 Handles all the custom commands and functions in the Maximite implementation of MMBasic.  These are commands and functions
 that are not normally part of the Maximite.  This is a good place to insert your own customised commands.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

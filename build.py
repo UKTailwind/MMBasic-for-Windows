@@ -2,9 +2,10 @@
 """Builds MMBasic.exe: run by WSL's python3 (build.cmd does it), with gcc-mingw-w64-x86-64 and g++-mingw-w64-x86-64.
 
     build.py [-j N] [-O0] [file.c ...]     named files only: compiled, not linked
-Objects go to ~/mmb4w-build, out of Dropbox's way."""
-import concurrent.futures as cf, glob, os, subprocess, sys
-ROOT = os.path.dirname(os.path.abspath(__file__)); B = os.path.expanduser("~/mmb4w-build"); os.chdir(ROOT)
+Objects go to a folder in ~/mmb4w-build, out of Dropbox's way: each source folder has its own there. Once they shared one, and an older file's
+object was then taken from the other source."""
+import concurrent.futures as cf, glob, hashlib, os, subprocess, sys
+ROOT = os.path.dirname(os.path.abspath(__file__)); B = os.path.expanduser("~/mmb4w-build/" + hashlib.sha256(ROOT.encode()).hexdigest()[:10]); os.chdir(ROOT)
 P = "x86_64-w64-mingw32-"; T = "core/Middlewares/Third_Party/"
 OPT = "-O0" if "-O0" in sys.argv else "-O2"
 ARCH = "-m64 -march=x86-64-v2 -funsigned-char -fno-strict-aliasing -fwrapv -mno-ms-bitfields -fcommon -g1".split()
@@ -34,14 +35,14 @@ def jobs():
     for f in sorted(glob.glob("win/*.cpp")): yield f, [P + "g++"] + ARCH + ["-std=gnu++17", OPT, "-Wall", "-Wno-cast-function-type", "-fno-exceptions", "-fno-rtti"], False
     for f in sorted(glob.glob("win/*.S")): yield f, [P + "gcc", "-m64", "-g1"], False
 
+def made_of(d, cmd):                      # the command, and each file that went into the object with its time and size: any change counts, also to an older file
+    o = [cmd]
+    for w in sorted(set(open(d).read().replace("\\\n", " ").split()[1:])): t = os.stat(w); o.append("%s %d %d" % (w, t.st_mtime_ns, t.st_size))
+    return "\n".join(o)
+
 def stale(o, d, cmd):
-    if not os.path.exists(o) or not os.path.exists(d) or open(o + ".cmd").read() != cmd: return True
-    t = os.path.getmtime(o)
-    for w in open(d).read().replace("\\\n", " ").split()[1:]:
-        try:
-            if os.path.getmtime(w) > t: return True
-        except OSError: return True
-    return False
+    try: return not os.path.exists(o) or open(o + ".cmd").read() != made_of(d, cmd)
+    except OSError: return True
 
 def one(j):
     f, cmd, core = j
@@ -53,7 +54,7 @@ def one(j):
     if r.returncode == 0:
         if core:            # the firmware's variables apart from the layer's: os.c puts them back at a reset
             subprocess.run([P + "objcopy", "--rename-section", ".data=.cdata", "--rename-section", ".bss=.cbss", o], check=True)
-        open(o + ".cmd", "w").write(key)
+        open(o + ".cmd", "w").write(made_of(d, key))
     return f, r.returncode, r.stderr, o
 
 # MMBasic's own modules (SQL, speech, fonts, NN, GIT, printing), made by tools/apps.py --own: each with sections of its own (win/app.c)
@@ -112,6 +113,6 @@ def main():
         print("%d undefined" % len(u)); print("\n".join("%-34s %s" % (k, " ".join(sorted(v))[:90]) for k, v in sorted(u.items())))
         print("\n".join(l for l in r.stderr.splitlines() if "undefined" not in l and "in function" not in l and "more undefined" not in l)[:3000])
         return 1
-    subprocess.run(["cp", exe, os.path.join(ROOT, "MMBasic.exe")], check=True)
+    for to in ROOT, os.path.dirname(B): subprocess.run(["cp", exe, os.path.join(to, "MMBasic.exe")], check=True)       # (the second: for names.sh, run.sh and dbg.sh)
     print("MMBasic.exe %d bytes" % os.path.getsize(exe)); return 0
 if __name__ == "__main__": sys.exit(main())

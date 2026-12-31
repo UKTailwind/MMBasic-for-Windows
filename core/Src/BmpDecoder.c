@@ -8,7 +8,7 @@ top-down or bottom-up) a line at a time and draws it.  The PicoMite's decoder, a
 ported it to the CMM2 for 6.00.00b14, in place of the Microchip one.
 
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

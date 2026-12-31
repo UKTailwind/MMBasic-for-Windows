@@ -8,6 +8,7 @@ as it is, but:
   - README.txt and GETTING_STARTED.txt are made for Windows from the CMM2's. An edit that no longer finds its text stops it.
 Every folder in the README's list must be in the zip, and every folder in the zip in the list."""
 import glob, hashlib, os, re, sys, time, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; import patches
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); CMM2 = os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}      # (its folders with other names)
 OUT = ("zeptoforth/", "licences/zeptoforth-", "licences/firmware-BTstack", "licences/firmware-cyw43", "licences/firmware-lwIP")      # what is not in it: a Forth in ARM code, and the licences of the CMM2's radio
 TESTS = ("bcrun.app", "play.app", "tlstest.app", "pdcdemo.app")                                                                     # built with the apps, for tests only
@@ -88,7 +89,7 @@ is https://github.com/UKTailwind/CMM2V1.5. They have parts of MinGW-w64's C
 library in them (licences/MinGW.txt).
 
 """ % SOURCE
-PLUMB_L = """plumb.app and     Copyright 2026 Peter Mather, on id Software's Quake engine: GNU
+PLUMB_L = """plumb.app and     Copyright 2026-2027 Peter Mather, on id Software's Quake engine: GNU
 pak0.pak          GPL version 2 (licences/GPL-2.0.txt). The rooms, pictures and
                   sounds are its own, and nothing of Quake's data is in it. Its
                   source is apps/plumb of the firmware's repository.
@@ -146,7 +147,7 @@ def readme(s):
     s = sub(s, "\nLicences and source code\n------------------------\n", "\nLicences and source code\n------------------------\n" + BUILT); s = cut(s, "zeptoforth        zeptoforth: MIT", "vt100.app         libvterm", PLUMB_L)
     s = sub(s, "cc.app            The compiler (cc0, cc1, cc2)", "cc.app and        The compiler (cc0, cc1, cc2)"); s = sub(s, "\n                  (licences/GPL-3.0.txt). The translator from MMBasic to C:", "\nmmbrun.app        (licences/GPL-3.0.txt). The translator from MMBasic to C:")
     s = s[:s.index("The firmware (CMM2_MMBasic_")] + END
-    t = "Programs for MMBasic for Windows, version " + VERSION; return HEAD % (VERSION, "=" * len(t), L) + s
+    t = "Programs for MMBasic for Windows, version " + VERSION; return patches.years(HEAD % (VERSION, "=" * len(t), L) + s)      # (the last year of ours: tools/patches.py)
 
 def main():
     gone = [f for f in ADD.values() if not os.path.exists(f)]

@@ -2,7 +2,7 @@
 CMM2 MMBasic
 Version.h
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -42,7 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 //#define DEBUGMODE
 
-#define VERSION         "8.00.00RC1"
+#define VERSION         "8.00.00RC2"
 #define MES_SIGNON400  "400MHz Colour Maximite 2\r\n"
 #define MES_SIGNON480  "480MHz Colour Maximite 2\r\n"
 #define MES_SIGNON400G2  "400MHz Colour Maximite 2 G2\r\n"
@@ -50,9 +50,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MES_SIGNON400G3  "400MHz Colour Maximite 2 G3\r\n"
 #define MES_SIGNON480G3  "480MHz Colour Maximite 2 G3\r\n"
 #define MES_SIGNON1  "MMBasic Version " VERSION "\r\n"
-#define YEAR1       "2011-2026"                 // and the years
-#define YEAR2       "2016-2026"
-#define YEAR3       "2025-2026"
+#define YEAR1       "2011-2027"                 // and the years
+#define YEAR2       "2016-2027"
+#define YEAR3       "2025-2027"
 #define COPYRIGHT0  "Copyright " YEAR1 " Geoff Graham\r\n"
 #define COPYRIGHT1  "Copyright " YEAR2 " Peter Mather\r\n"
 #define COPYRIGHT2  "   Copyright " YEAR3 " Gerry Allardice\r\n"     // (centred on the screen: the spaces balance the line)

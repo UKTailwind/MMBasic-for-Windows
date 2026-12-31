@@ -5,7 +5,7 @@ External.c
 
 Handles reading and writing to the digital and analog input/output pins using the SETPIN and PIN commands
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -553,6 +553,14 @@ uint32_t PinAnalogRaw(int pin) {
 
 // this is invoked as a function (ie, x = pin(3) )
 void fun_pin(void) {
+    if(PicoFlavour() != PICO_NONE) {                                // the PicoMite's PIN(TEMP), without quotes, and PIN(BOOTSEL),
+        if(checkstring(ep, "TEMP")) ep = "\"TEMP\"";                // a button that is not here
+        else if(checkstring(ep, "BOOTSEL")) {
+            iret = 0;
+            targ = T_INT;
+            return;
+        }
+    }
     MMFLOAT f;
     long long int i64;
     char *ss;

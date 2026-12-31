@@ -5,7 +5,7 @@ xmodem.c
 Implements the xmodem command and protocol for the MMBasic.
 This includes the ability to send and receive a file directly from the SD card.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -96,13 +96,32 @@ void cmd_xmodem(void) {
         rcv = true;
     else if(toupper(*cmdline) == 'S')
         rcv = false;
+    else if(toupper(*cmdline) == 'C' && PicoFlavour() != PICO_NONE) // (the PicoMite's CRUNCH: RECEIVE without the comments,
+        rcv = true;                                                 // which here it keeps)
     else
         error("Syntax");
     while(IsAlpha(*cmdline)) cmdline++ ;                           // find the filename (if it is there)
     skipspace(cmdline);
 
     if((*cmdline == 0 || *cmdline == '\'')) {
-    	error("Syntax");
+        /* the PicoMite's XMODEM SEND and RECEIVE without a name, for the program: its file is sent, and what is received
+           goes to A:/untitled.bas, which is the program then */
+        char *f;
+        if(PicoFlavour() == PICO_NONE) error("Syntax");
+        if(CurrentLinePtr) error("Invalid in a program");
+        if(!InitSDCard()) return;
+        if((f = rcv ? PICO_UNTITLED : ProgName()) == NULL) error("Nothing to send");
+        if(!(OptionConsole & 1)) error("Serial Console Disabled");
+        fnbr = FindFreeFileNbr();
+        if(!BasicFileOpen(f, fnbr, rcv ? FA_WRITE | FA_CREATE_ALWAYS : FA_READ)) return;
+        BreakKeySave = BreakKey;
+        XmodemFnbr = fnbr;
+        BreakKey = 0;
+        if(rcv) xmodemReceive(NULL, 0, fnbr, false, 0);
+        else xmodemTransmit(NULL, fnbr, 0);
+        FileClose(fnbr);
+        XmodemOver();
+        if(rcv) FileLoadProgram(PICO_UNTITLED, 0);
     } else {
         // this is a transfer to/from the SD card
         if(!InitSDCard()) return;

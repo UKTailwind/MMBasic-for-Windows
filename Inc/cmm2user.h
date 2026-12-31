@@ -5,7 +5,7 @@
  * the table below (cmm2_start->basic), and follows MMBasic's rules as a built-in command does. The firmware
  * (Src/User.c) and the SDK are both built from this file; tools/sdk/examples/user is a module to start from.
  *
- * MIT License. Copyright (c) 2026 Peter Mather.
+ * MIT License. Copyright (c) 2026-2027 Peter Mather.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this file, to deal in it without
  * restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,

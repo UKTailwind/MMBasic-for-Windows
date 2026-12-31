@@ -3,7 +3,7 @@ CMM2 MMBasic
 Memory.c
 This module manages all RAM memory allocation for MMBasic.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -404,11 +404,31 @@ void MIPS16 cmd_memory(void) {
         	}
     		return;
     	}
-    	getargs(&tp,5,",");
-    	if(argc!=5)error("Syntax");
+    	getargs(&tp,9,",");
+    	if(argc!=5 && !(argc>5 && PicoFlavour() != PICO_NONE))error("Syntax");
     	char *from=(char *)GetPeekAddr(argv[0]);
     	char *to=(char *)GetPokeAddr(argv[2]);
     	int n=getinteger(argv[4]);
+    	if(argc>5){                                                 // the PicoMite's steps in and out for bytes
+    		int stepin=1, stepout=1;
+    		if(argc>=7 && *argv[6])stepin=getint(argv[6],0,0xFFFF);
+    		if(argc==9)stepout=getint(argv[8],0,0xFFFF);
+    		if(n<=0)return;
+    		if(stepin!=1 || stepout!=1){
+    			if(from<to){                                        // (from the end, as they may overlap)
+    				from+=(n-1)*stepin;
+    				to+=(n-1)*stepout;
+    				stepin=-stepin;
+    				stepout=-stepout;
+    			}
+    			while(n--){
+    				*to=*from;
+    				to+=stepout;
+    				from+=stepin;
+    			}
+    			return;
+    		}
+    	}
     	mycopy(to, from, n);
     	return;
     }

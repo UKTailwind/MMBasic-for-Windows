@@ -4,7 +4,7 @@ Thread.h
 
 Threads for a BASIC program (Src/Thread.c, docs/Threads_Plan.md).
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 See MMBasic.h for the licence.
 ***************************************************************************/
 #ifndef THREAD_H
@@ -42,6 +42,7 @@ int ThreadIntWaiting(void);                         // ... is there one
 void ThreadIntDone(void);                           // IRETURN: a routine handed out of turn has ended (Thread.c)
 void ThreadsScreenReset(void);                      // MODE: every thread has the new mode's screen state
 int ThreadPageInUse(int page);                      // another thread writes to or reads from the page
+int ThreadPageWriter(int page);                     // the number of another thread that writes to it, or -1
 void ThreadPageClosed(int page);                    // a 4-bit mode's framebuffer has closed
 int ThreadNetEnter(int k);                          // WEB (k 0), BLUETOOTH (k 1): it is this thread's for the command (0:
 void ThreadNetLeave(int k);                         // an interrupt is due first, the statement runs again after it)

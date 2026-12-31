@@ -21,7 +21,13 @@ static OsRun *Running;
 static NetS Tcp = NET_NONE;
 static int ConsoleWas = -1;                     /* OPTION CONSOLE while CONSOLE prints; -1: it does not */
 
-void WinNoHardware(void) { error("Not available on Windows"); }      /* SETPIN, I2C, SPI, PWM and the rest: tools/patches.py */
+void WinNoHardware(void) {                      /* SETPIN, I2C, SPI, PWM and the rest: tools/patches.py */
+    if(PicoFlavour() != PICO_NONE && !strcasecmp(commandname(cmdtoken), "SetPin")) {
+        char *p = strrchr(cmdline, ',');        /* SETPIN rx, tx, COM1: which every PicoMite program gives before OPEN "COM1:" */
+        if(p && (checkstring(p + 1, "COM1") || checkstring(p + 1, "COM2"))) return;
+    }
+    error("Not available on Windows");
+}
 
 static void Tidy(void) {                        /* what an error left */
     if(ConsoleWas >= 0) { OptionConsole = ConsoleWas; ConsoleWas = -1; }

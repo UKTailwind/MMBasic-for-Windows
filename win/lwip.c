@@ -98,7 +98,18 @@ struct tcp_pcb *tcp_listen_with_backlog_and_err(struct tcp_pcb *p, u8_t backlog,
     t->listening = 1; p->state = LISTEN;
     return p;
 }
-struct tcp_pcb *tcp_listen_with_backlog(struct tcp_pcb *p, u8_t backlog) { return tcp_listen_with_backlog_and_err(p, backlog, NULL); }
+/* the firmware's own servers (web, telnet; and TFTP, below) then say no more than "Failed to create TCP server", as there no other
+   program can have the port: here one can, and Linux keeps those below 1024 */
+static void Refused(int port) {
+    char s[120];
+    sprintf(s, "Port %d cannot be opened: another program has it, or the system does not allow it\r\n", port);
+    MMPrintString(s);
+}
+struct tcp_pcb *tcp_listen_with_backlog(struct tcp_pcb *p, u8_t backlog) {
+    struct tcp_pcb *l = tcp_listen_with_backlog_and_err(p, backlog, NULL);
+    if(!l) Refused(p->local_port);
+    return l;
+}
 err_t tcp_connect(struct tcp_pcb *p, const ip_addr_t *ip, u16_t port, tcp_connected_fn connected) {
     Tcp *t = (Tcp *)p; int e;
     if((t->s = NetTcpConnect(ip4_addr_get_u32(ip_2_ip4(ip)), port, &e)) == NET_NONE) return ERR_RTE;
@@ -243,7 +254,12 @@ static err_t UdpOpen(Udp *u) {
     u->pcb.local_port = NetPort(u->s);
     return ERR_OK;
 }
-err_t udp_bind(struct udp_pcb *p, const ip_addr_t *ip, u16_t port) { (void)ip; p->local_port = port; return UdpOpen((Udp *)p); }
+err_t udp_bind(struct udp_pcb *p, const ip_addr_t *ip, u16_t port) {
+    (void)ip; p->local_port = port;
+    err_t e = UdpOpen((Udp *)p);
+    if(e && port && (port == 69 || port == Option.UDP_PORT)) Refused(port);     /* (the firmware's TFTP and UDP servers) */
+    return e;
+}
 err_t udp_connect(struct udp_pcb *p, const ip_addr_t *ip, u16_t port) { ip_addr_copy(p->remote_ip, *ip); p->remote_port = port; return ERR_OK; }
 void udp_disconnect(struct udp_pcb *p) { ip_addr_set_any(0, &p->remote_ip); p->remote_port = 0; }
 void udp_recv(struct udp_pcb *p, udp_recv_fn f, void *arg) { p->recv = f; p->recv_arg = arg; }

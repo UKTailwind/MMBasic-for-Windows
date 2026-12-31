@@ -3,7 +3,7 @@
 CMM2 MMBasic
 Main program body
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -1154,7 +1154,18 @@ if(Option.sleep)SleepTimer=Option.sleep*1000*60;
 			  }
 			  s = e;
 			  skipspace(s);
-			  if(*s) strcat(tmp, ",");
+			  if(*s && PicoFlavour() == PICO_NONE) strcat(tmp, ",");
+		  }
+		  if(*s && PicoFlavour() != PICO_NONE) {                      // the PicoMite's RUN takes a string: the text as one
+			  char *d;
+			  strcat(tmp, ",\"");
+			  for(d = tmp + strlen(tmp); *s; s++) {
+				  if(d - tmp > MAXSTRLEN) error("Line is too long");
+				  if(*s == '"') { strcpy(d, "\"+CHR$(34)+\""); d += strlen(d); }
+				  else *d++ = *s;
+			  }
+			  *d++ = '"';
+			  *d = 0;
 		  }
 		  if(strlen(tmp) + strlen(s) > MAXSTRLEN) error("Line is too long");
 		  strcat(tmp, s);
@@ -1169,7 +1180,7 @@ if(Option.sleep)SleepTimer=Option.sleep*1000*60;
 		  executerun=1;
 	      if(!strchr(p,'\"')){
 	    	  if(strlen(p)>3){
-	    		  PutRunToken(p, p[4] != ',' ? 4 : 5);           // the RUN token in place of "RUN " (or "RUN ,")
+	    		  PutRunToken(p, p[4] != ',' || PicoFlavour() != PICO_NONE ? 4 : 5);   // the RUN token in place of "RUN " (or "RUN ,")
 				  strcpy(tknbuf,inpbuf);
 				  memset(tknbuf + strlen(tknbuf), 0, 3);          // ended as tokenise ends a line: RUN of a .app returns
 	    	  } else {
@@ -1177,7 +1188,13 @@ if(Option.sleep)SleepTimer=Option.sleep*1000*60;
 	    	  }
 	      } else {
 		      PutRunToken(p, 4);                              // the RUN token in place of "RUN "
-			  if((q=strchr(p,'\"')) != 0){
+			  q = strchr(p,'\"');
+			  if(PicoFlavour() != PICO_NONE) {                        // (the first quote is the file's only when it comes first)
+				  char *t = p + sizeof(CommandToken);
+				  skipspace(t);
+				  if(q != t) q = NULL;
+			  }
+			  if(q != 0){
 				  char qq[FF_MAX_LFN]={0};
 				  if((s=strchr(&q[1],'\"')) != 0)*s=0;
 				  else error("Syntax");
@@ -3914,8 +3931,19 @@ void SerialConsolePutC(int c) {
 //  unsigned int start= _HAL_TIM_GET_COUNTER(&htim5);
 //  while (ReadCoreTimer()<us);
 //}
-#define tim5_tick() (int16_t)(TIM16->CNT)
+// Wait ucnt microseconds. TIM16 counts 0 to 49999 at 1 MHz, so its wrap is taken into account at every reading. (It was taken as
+// a 16 bit count from the start: a wait that the wrap fell into ended early, a PAUSE 1.4 in 35, and one over 65535, such as
+// the 250 ms of STEPPER's G28 at the switch, never ended.)
 /* uSec: the Windows layer's */
+
+
+
+
+
+
+
+
+
 void shortpause(unsigned int ticks){
 	  WriteCoreTimer(0);
 	  while (ReadCoreTimer()<ticks);

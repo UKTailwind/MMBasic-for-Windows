@@ -1,6 +1,6 @@
 # MMBasic for Windows
 
-**User Guide, version 8.00.00RC1**
+**User Guide, version 8.00.00RC2**
 
 ![The prompt](guide/prompt.png)
 
@@ -169,7 +169,7 @@ Then `RUN "roms.bas"` in MMBasic fetches the ROMs, as on Windows.
 | **Another folder as drive A:** | `wine MMBasic.exe -home ~/basic` |
 | **All of Linux's files** | are on drive `Z:`. Your home folder is `Z:/home/`*you* |
 | **The options** | are in `~/.wine/drive_c/users/`*you*`/AppData/Local/MMBasic` |
-| **Servers** | Linux keeps the ports below 1024 for its administrator. So give a web server a higher one, such as `OPTION TCP SERVER PORT 8080`. `OPTION TELNET CONSOLE ON` and `OPTION TFTP ON` do nothing there, as theirs are 23 and 69. For telnet, start MMBasic with `-port 2323` instead |
+| **Servers** | Linux keeps the ports below 1024 for its administrator. So give a web server a higher one, such as `OPTION TCP SERVER PORT 8080`. `OPTION TELNET CONSOLE ON` and `OPTION TFTP ON` do nothing there but say that the port cannot be opened, as theirs are 23 and 69. For telnet, start MMBasic with `-port 2323` instead |
 | **`SYSTEM`** | runs the Windows commands that Wine has, not Linux's |
 | **Lines with `err:` in the terminal** | are Wine's own notes, and do no harm. To be without them: `WINEDEBUG=-all wine MMBasic.exe` |
 
@@ -266,6 +266,16 @@ PicoMite's modes, fonts and colours, and its name in `MM.DEVICE$`:
 
 Typed at the prompt it is kept. In a program it is for that program only. *Running PicoMite Programs* in the [User Manual][manual] has the details. Programs that use the
 PicoMite's own hardware, such as `PIO` or an LCD panel, do not run.
+
+With `OPTION PICOMITE` some things are as on a PicoMite here too:
+
+| | |
+|---|---|
+| **Drive `C:`** | is a folder, `MMBasic C`, beside your `MMBasic` folder. On a PicoMite C: is a USB stick, and a program may delete what is on it. The PC's own `C:` is then `Z:`, or the last letter that is free |
+| **Serial ports** | keep the PC's numbers: `COM5` is the PC's COM5. `SETPIN GP1, GP0, COM1` is accepted, so `OPEN "COM1:9600"` opens the PC's COM1 |
+| **Bluetooth** | `BLUETOOTH` and its options are accepted and do nothing: Windows looks after Bluetooth |
+| **`LOAD` and `SAVE`** | load and save the program in memory, as on a PicoMite |
+| **Framebuffers and layers** | work in all five modes |
 
 ### From the older MMBasic for Windows
 

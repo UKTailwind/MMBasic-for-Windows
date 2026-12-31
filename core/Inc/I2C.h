@@ -6,7 +6,7 @@ I2C.c
 Routines to handle I2C access.
 
 Copyright 2011 Gerard Sexton
-Copyright 2011-2020 Geoff Graham
+Copyright 2011-2027 Geoff Graham
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are

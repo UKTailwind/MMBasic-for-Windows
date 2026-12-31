@@ -34,7 +34,7 @@ A LONGSTRING a%() can also be a statement (sql$), and a value after one (its tex
 statement, or between the statements or rows of one SQL command, is the error "SQL: stopped by Ctrl-C", which ON ERROR
 takes, and not a break as well (homa, Back Shed, 15 Nov 2026: it ended the program under ON ERROR SKIP).
 
-Copyright 2026 Peter Mather. (The firmware's licence: see the other files.)
+Copyright 2026-2027 Peter Mather. (The firmware's licence: see the other files.)
 ***************************************************************************/
 #include <string.h>
 #include "MMBasic_Includes.h"

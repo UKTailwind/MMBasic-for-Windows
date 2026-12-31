@@ -3,7 +3,7 @@ CMM2 MMBasic
 MiscSTM32.c
 Handles the a few miscellaneous functions.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -1470,7 +1470,7 @@ void cmd_mode(void){
 	if((colour==12 || colour==32) && mode==11)error("12 and 32-bit colour not available for mode 11");
 	if((colour==12 || colour==32) && mode==12)error("12 and 32-bit colour not available for mode 12");
 	if((colour!=8 && colour!=1) && (mode==15 || mode==16))error("Mode % has 8 and 1-bit colour only", mode);
-   	if(colour!=8 && CMM1)error("Display must be in 8-bit mode for legacy use");
+   	if(colour!=8 && CMM1 && PicoFlavour() == PICO_NONE)error("Display must be in 8-bit mode for legacy use");
 	if(colour==4 && !Rgb121ModeFits(mode))error("4-bit colour not available for mode %", mode);
 
 	if(argc > 3 && *argv[4]){
@@ -1615,6 +1615,7 @@ void MIPS16 __attribute__((section(".bank2"))) OtherOptions(void) {
 	// locks' state when a keyboard is connected, left out Caps Lock off and Num Lock on as there; the repeat in ms, left
 	// out kept. (After KEYBOARD REPEAT.)
 	tp = checkstring(cmdline, "KEYBOARD");
+	if(tp && PicoFlavour() != PICO_NONE && checkstring(tp, "PINS")) return;   // (OPTION KEYBOARD PINS: a PicoMite's wiring)
 	if(tp) {
 		int locks;
 	    if(CurrentLinePtr) error("Invalid in a program");
@@ -1626,6 +1627,8 @@ void MIPS16 __attribute__((section(".bank2"))) OtherOptions(void) {
 		else if(checkstring(argv[0], "FR")) Option.USBKeyboard = CONFIG_FR;
 		else if(checkstring(argv[0], "ES")) Option.USBKeyboard = CONFIG_ES;
 		else if(checkstring(argv[0], "BE")) Option.USBKeyboard = CONFIG_BE;
+		else if(PicoFlavour() != PICO_NONE && checkstring(argv[0], "IT")) Option.USBKeyboard = CONFIG_IT;   // (taken as its USB
+		                                                                // versions take it: the keys are the UK's)
 		else error("Layout not supported");
 		locks = 2;
 		if(argc >= 3 && *argv[2]) locks = (locks & ~1) | getint(argv[2], 0, 1);
@@ -1961,6 +1964,7 @@ void MIPS16 __attribute__((section(".bank2"))) OtherOptions(void) {
     }
 
 
+	if(PicoOptionTaken(cmdline)) return;                            // (a PicoMite's hardware's, with OPTION PICOMITE)
 	error("Unrecognised option");
 
 saveandreset:

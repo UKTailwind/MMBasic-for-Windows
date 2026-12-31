@@ -30,7 +30,7 @@ module, SQL and NN together.
 
 The module goes with the heap (RUN, NEW, CHAIN), and the model with it: NN OPEN again then.
 
-Copyright 2026 Peter Mather. (The firmware's licence: see the other files.)
+Copyright 2026-2027 Peter Mather. (The firmware's licence: see the other files.)
 ***************************************************************************/
 #include <stdio.h>
 #include <string.h>

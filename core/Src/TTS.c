@@ -28,7 +28,7 @@ that the module's fill makes: 16 bits at 44.1 kHz through the DACs' DMA, HDMI an
 In bank 2 with the network (.net, STM32H743II_FLASH.ld): statements and the full routine checks run this, never while the flash
 is written. The refill in PendSV (ttsfill) is no different from Loader.c's own, which is in bank 2 too.
 
-Copyright 2026 Peter Mather. (The firmware's licence: see the other files.)
+Copyright 2026-2027 Peter Mather. (The firmware's licence: see the other files.)
 ***************************************************************************/
 #include <string.h>
 #include "MMBasic_Includes.h"

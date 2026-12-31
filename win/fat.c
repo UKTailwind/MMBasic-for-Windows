@@ -1,5 +1,5 @@
 /* The FAT file system's calls (ff.h) made with Windows' files: what the CMM2's source uses of FatFs. Drive A: is a folder
-   (OsHomeDir), C: is the PC's own C:, as is any other letter a path may give. The structures are FatFs's, as the source
+   (OsHomeDir), C: is the PC's own C:, as is any other letter a path may give (with OPTION PICOMITE C: is a folder too). The structures are FatFs's, as the source
    reads their size and position fields itself. Names are in the CMM2's character set (code page 437) and in UTF-8 below. */
 #include "ff.h"
 #include "diskio.h"
@@ -10,6 +10,7 @@
 #include <ctype.h>
 
 extern BYTE NotReadyDrive;
+int WinDriveThere(int d);
 static char Cur[2] = {'A', 0};
 static char Cwd[26][300];                       /* each drive's current folder: "" or "/dir/dir" */
 
@@ -86,14 +87,28 @@ static FRESULT Normal(const char *p, char *drv, char *out, int n) {
     if(!o) strcpy(out, "/");
     return FR_OK;
 }
+/* With OPTION PICOMITE C: is a folder beside drive A:'s, "MMBasic C", made when it is first used: a PicoMite's C: is a USB
+   flash drive, which its programs may tidy or empty. The PC's own C: is then the last letter that no drive has, Z: */
+extern int PicoFlavour(void);
+static const char *PicoCDir(void) {
+    static char d[1200];
+    if(!*d) { strcpy(d, OsHomeDir()); strcat(d, d[strlen(d) - 1] == '/' ? "MMBasic C" : " C"); OsMkdir(d); }
+    return d;
+}
+static char PicoCLetter(void) {
+    static char l;
+    if(!l) for(l = 'Z'; l > 'D' && OsDriveThere(l); l--);
+    return l;
+}
 static FRESULT Full(const char *p, char *os) {   /* os: 1200 bytes, a Windows path in UTF-8 */
     char drv, t[600], u[1100];
     FRESULT r = Normal(p, &drv, t, sizeof(t));
     if(r) return r;
     ToUtf8(t, u, sizeof(u));
-    if(drv != 'A' && !OsDriveThere(drv)) return FR_INVALID_DRIVE;
+    if(drv != 'A' && !WinDriveThere(drv)) return FR_INVALID_DRIVE;
     if(drv == 'A') { strcpy(os, OsHomeDir()); if(strcmp(u, "/") || !strcmp(os, "")) strcat(os, u); }
-    else sprintf(os, "%c:%s", drv, u);
+    else if(PicoFlavour() && drv == 'C') { strcpy(os, PicoCDir()); if(strcmp(u, "/")) strcat(os, u); }
+    else sprintf(os, "%c:%s", PicoFlavour() && drv == PicoCLetter() ? 'C' : drv, u);
     return FR_OK;
 }
 int FatWindowsPath(const char *p, char *os) { return Full(p, os); }      /* for the rest of the layer */
@@ -102,6 +117,7 @@ int FatFromWindows(const char *os, char *p, int n) {        /* and the other way
     char u[1200]; const char *h = OsHomeDir(); int k = 0;
     while(h[k] && (toupper((uint8_t)h[k]) == toupper((uint8_t)os[k]) || (strchr("/\\", h[k]) && os[k] && strchr("/\\", os[k])))) k++;
     if(!h[k] && (os[k] == '\\' || os[k] == '/')) snprintf(u, sizeof(u), "A:%s", os + k); else snprintf(u, sizeof(u), "%s", os);
+    if(PicoFlavour() && toupper((uint8_t)u[0]) == 'C') u[0] = PicoCLetter();    /* (the PC's own C:) */
     for(char *c = u; *c; c++) if(*c == '\\') *c = '/';
     return strlen(u) >= (unsigned)n || u[1] != ':' || !FromUtf8(u, p, n);
 }
@@ -266,7 +282,9 @@ FRESULT f_readdir(DIR *dp, FILINFO *fno) {
     static OsStat st;
     if(!dp || !dp->obj.fs) return FR_INVALID_OBJECT;
     if(!fno) return FR_OK;
-    if(OsDirNext(DIRH(dp), &st)) Info(&st, fno); else fno->fname[0] = 0;
+    do {                                        /* (MMBasic's own files are not listed: .mmbasic.settings and .mmbasic.flash) */
+        if(OsDirNext(DIRH(dp), &st)) Info(&st, fno); else fno->fname[0] = 0;
+    } while(!strncmp(fno->fname, ".mmbasic.", 9));
     return FR_OK;
 }
 static int Match(const char *p, const char *n) {         /* FatFs's: ? one letter, * any number, in either case */
@@ -388,7 +406,7 @@ FRESULT f_getfree(const TCHAR *path, DWORD *nclst, FATFS **fatfs) {
     FRESULT r = Full(path && *path ? path : "", os);
     if(r) return r;
     if((e = OsDiskFree(os, &fr, &tot)) != 0) return Res(e);
-    FATFS *f = Mounted[os[0] == 'C' && path && path[0] == 'C'];
+    FATFS *f = Mounted[path && path[0] == 'C'];
     if(!f) f = &none;
     f->csize = 64;                              /* 32 KB clusters, doubled until the numbers fit */
     while(tot / 512 / f->csize > 0x7FFFFFFF) f->csize *= 2;
@@ -408,7 +426,7 @@ TCHAR *f_gets(TCHAR *b, int len, FIL *fp) {
     b[n] = 0;
     return n ? b : NULL;
 }
-int WinDriveThere(int d) { d = toupper(d); return d == 'A' || d == 'B' || OsDriveThere(d); }
+int WinDriveThere(int d) { d = toupper(d); return d == 'A' || d == 'B' || (PicoFlavour() && (d == 'C' || d == PicoCLetter())) || OsDriveThere(d); }
 void FatReset(void) { *Cur = 'A'; memset(Cwd, 0, sizeof(Cwd)); }
 int FatExists(const char *p) { FILINFO f; FRESULT r = f_stat(p, &f); return r != FR_OK ? 0 : f.fattrib & AM_DIR ? 2 : 1; }
 int pattern_matching(const TCHAR *pat, const TCHAR *nam, int skip, int inf) {      /* (ff.c's) */

@@ -428,6 +428,7 @@ int WebOption(char *cmdline) {
     tp = checkstring(cmdline, "RADIO");
     if (tp) {
         uint8_t radio = 0;
+        if(PicoFlavour() != PICO_NONE) return 1;
         error("Windows has charge of the radio");
         if (CurrentLinePtr) error("Invalid in a program");
         if (checkstring(tp, "BOTH")) radio = 0;
@@ -461,6 +462,7 @@ int WebOption(char *cmdline) {
         if ((p = checkstring(tp, "BLUETOOTH"))) {
             int idle = 60;
             if (*p && *p != '\'') idle = getint((unsigned char *)p, 0, 250);
+            if(PicoFlavour() != PICO_NONE) return 1;
             if (!btc_available()) error("Choose the speaker in Windows' sound settings");
             if (Option.audio_bluetooth) {                       // already the output: only the timeout changes
                 Option.audio_bluetooth = idle + 1;
@@ -481,6 +483,7 @@ int WebOption(char *cmdline) {
             SoftReset();
             return 1;
         }
+        if(PicoFlavour() != PICO_NONE) return 1;                    // (OPTION AUDIO I2S, DISABLE and pins: a PicoMite's wiring)
         error("Syntax: OPTION AUDIO BLUETOOTH [idle] @ DAC", '|');
     }
     tp = checkstring(cmdline, "WIFI");

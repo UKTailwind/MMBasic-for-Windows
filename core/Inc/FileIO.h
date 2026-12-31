@@ -4,7 +4,7 @@ FileIO.h
 
 Supporting header file for FileIO.c which does all the SD Card related file I/O in MMBasic.
 
-Copyright 2011-2026 Geoff Graham, Peter Mather and Gerry Allardice.
+Copyright 2011-2027 Geoff Graham, Peter Mather and Gerry Allardice.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:
@@ -95,6 +95,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     extern int FileErrorNo(int fr);                       // FErrorMsg's number for a FatFs result (FileIO.c)
     extern void CheckSDCard(void);
     extern int FileLoadProgram(char *fname,int mode);
+#define PICO_UNTITLED "A:/untitled.bas"         // OPTION PICOMITE: AUTOSAVE's and XMODEM RECEIVE's file when none is given
+    extern char DriveShown(void);               // the current drive's letter as DRIVE was given it (FileIO.c)
     extern void ProgramLineUpper(char *s, int len, int data);   // a line in capitals but its strings, DATA and RUN's text
     extern int FindFreeFileNbr(void);
 

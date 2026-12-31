@@ -16,7 +16,7 @@ fails. The next OPEN starts the file again.
 
 In bank 2 with the network (.net, STM32H743II_FLASH.ld): only statements run this, never while the flash is written.
 
-Copyright 2026 Peter Mather. (The firmware's licence: see the other files.)
+Copyright 2026-2027 Peter Mather. (The firmware's licence: see the other files.)
 ***************************************************************************/
 #include <string.h>
 #include "MMBasic_Includes.h"

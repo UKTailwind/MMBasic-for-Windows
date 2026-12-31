@@ -3,8 +3,9 @@
 The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch v8-dev) on a Windows layer, as one stand-alone 64-bit exe.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit 58c6f91 (31 December 2026, 12:30). Before going on, look at what has changed there
-since: `git -C ../CMM2V1.5 log 58c6f91..`
+`core/` is the CMM2's source as of its commit 5d9af6d (8.00.00RC8, 31 December 2026), with the corrections for OPTION PICOMITE that the CMM2 does not have yet: the
+branch in `../picomite-mode-fixes/picomite-gaps.bundle`. Until the CMM2 has merged them, `tools/import.py` must be given a clone of the CMM2 with that branch, or they are lost.
+Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 5d9af6d..`
 
 ## How it is put together
 
@@ -46,7 +47,7 @@ In WSL's Ubuntu, with `gcc-mingw-w64-x86-64` and `g++-mingw-w64-x86-64` (13):
 build.cmd
 ```
 
-or `bash b.sh` from Git Bash. It takes about a minute, and objects go to `~/mmb4w-build` in WSL. This needs nothing but this repository, as `core/` and `own/`
+or `bash b.sh` from Git Bash. It takes about a minute, and objects go to a folder of their own for each source folder in `~/mmb4w-build` in WSL. This needs nothing but this repository, as `core/` and `own/`
 have all that comes from elsewhere. All the rest below (a newer CMM2, the apps, most of the tests) needs the CMM2's repository beside this one:
 
 ```
@@ -57,6 +58,8 @@ folder\MMBasic-for-Windows       this one
 ### Taking in a newer CMM2
 
 1. `python tools/import.py` copies and patches the source. It stops with the file and the edit if a patch no longer fits: correct it in `tools/patches.py`.
+   The version number and the last year of our own copyrights are set there too (`VERSION`, `YEAR`). The year is also in `LICENSE` and `tools/make_programs_zip.py`, and
+   `tools/licences.py` carries it into the exe's licence text.
 2. `python tools/apps.py --own` makes the modules that are in the exe, and `bash tools/appsall.sh` all the other apps, or `bash tools/appsall.sh NAME ...` some. `python tools/make_programs_zip.py CMM2_Programs_....zip` puts them, and the files they need, in `MMBasic_for_Windows_Programs.zip`, from the CMM2's own programs zip.
 3. `python tools/licences.py`, if a library was changed.
 4. `bash b.sh`, then the tests.

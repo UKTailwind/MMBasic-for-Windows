@@ -3,7 +3,7 @@
  * with, and the table of firmware services it uses. The firmware (Src/Loader.c, Src/OPL.c) and the SDK (tools/sdk)
  * are both built from this file.
  *
- * MIT License. Copyright (c) 2026 Peter Mather.
+ * MIT License. Copyright (c) 2026-2027 Peter Mather.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this file, to deal in it without
  * restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
