@@ -9,12 +9,13 @@ import os, re, subprocess, sys, time, shutil
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 SUITE = "D:/Dropbox/PicoMite/mmbasic-conformance"         # (the suite itself: a copy beside a copy of this project was once two days old, and nothing said so)
+if os.environ.get("MMCT"): SUITE = os.environ["MMCT"]
 if not os.path.isdir(SUITE): SUITE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))).replace("\\", "/") + "/PicoMite/mmbasic-conformance"
-TMP = os.path.join(os.environ["TEMP"], "mmb4w")
-sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie
+TMP = os.path.join(os.environ.get("TEMP", "/tmp"), "mmb4w")
+sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie, EXENAME
 a = sys.argv[1:]
 def opt(n, d=None): return a[a.index(n) + 1] if n in a else d
-EXE = opt("--exe", os.path.join(ROOT, "MMBasic.exe"))
+EXE = opt("--exe", os.path.join(ROOT, EXENAME))
 
 def shard(k, only, tiers):
     sys.path.insert(0, SUITE)

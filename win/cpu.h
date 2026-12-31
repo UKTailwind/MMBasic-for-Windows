@@ -26,9 +26,15 @@
 /* Interrupts: win/os.c's interrupt thread stops the interpreter's thread while a handler runs, and looks at these first */
 extern volatile uint32_t WinPrimask, WinBasepri, WinInISR;
 static inline void __disable_irq(void) { WinPrimask = 1; __COMPILER_BARRIER(); }
-static inline void __enable_irq(void) { __COMPILER_BARRIER(); WinPrimask = 0; }
+#ifdef __linux__                                /* (lin/os.c: a tick that came while they were off is done as they go on again) */
+extern volatile uint32_t WinTickDue; void WinTickNow(void);
+#define WIN_ON() if(__builtin_expect(WinTickDue && !WinInISR && !WinPrimask, 0)) WinTickNow()
+#else
+#define WIN_ON() ((void)0)
+#endif
+static inline void __enable_irq(void) { __COMPILER_BARRIER(); WinPrimask = 0; WIN_ON(); }
 static inline uint32_t __get_PRIMASK(void) { return WinPrimask; }
-static inline void __set_PRIMASK(uint32_t v) { __COMPILER_BARRIER(); WinPrimask = v; __COMPILER_BARRIER(); }
+static inline void __set_PRIMASK(uint32_t v) { __COMPILER_BARRIER(); WinPrimask = v; __COMPILER_BARRIER(); WIN_ON(); }
 static inline uint32_t __get_BASEPRI(void) { return WinBasepri; }
 static inline void __set_BASEPRI(uint32_t v) { __COMPILER_BARRIER(); WinBasepri = v; __COMPILER_BARRIER(); }
 static inline uint32_t __get_IPSR(void) { return WinInISR; }
@@ -37,7 +43,12 @@ static inline void __set_CONTROL(uint32_t v) { (void)v; }
 static inline uint32_t __get_FPSCR(void) { return 0; }
 static inline void __set_FPSCR(uint32_t v) { (void)v; }
 static inline uint32_t __get_PSP(void) { return 0; }
+#ifdef __aarch64__
+static inline uint32_t __get_MSP(void) { uint64_t r; __asm volatile("mov %0, sp" : "=r"(r)); return (uint32_t)r; }
+#else
 static inline uint32_t __get_MSP(void) { uint64_t r; __asm volatile("movq %%rsp, %0" : "=r"(r)); return (uint32_t)r; }
+#endif
+void __set_MSP(uint32_t v);
 #define __NOP() __asm volatile("nop")
 #define __WFI() ((void)0)
 #define __WFE() ((void)0)

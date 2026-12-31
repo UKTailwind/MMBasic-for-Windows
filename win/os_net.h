@@ -5,7 +5,7 @@
 #include <stdint.h>
 typedef uintptr_t NetS;
 #define NET_NONE (~(NetS)0)
-enum { NET_WAIT = -1, NET_LOST = -2, NET_INUSE = -3, NET_FAIL = -4, NET_TIMEOUT = -5 };
+enum { NET_WAIT = -1, NET_LOST = -2, NET_INUSE = -3, NET_FAIL = -4, NET_TIMEOUT = -5, NET_DENIED = -6 };
 void NetInit(void);
 void NetReset(void);                                            /* what is under way is forgotten */
 NetS NetTcpConnect(uint32_t ip, int port, int *err);

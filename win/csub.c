@@ -18,7 +18,11 @@
 extern const void *const CallTable[], *const CallTableP[];
 extern unsigned int CFuncmSec, CFuncInt1, CFuncInt2, CFuncInt3, CFuncInt4;
 extern volatile uint32_t WinInISR;
+#ifdef __linux__                                /* whole numbers and floats have registers of their own there */
+uint64_t WinCallAny(void *fn, const uint64_t *arg, const uint64_t *farg, uint64_t *f0);           /* lin/cpu_*.S: 12 whole numbers and 8 floats */
+#else
 uint64_t WinCallAny(void *fn, const uint64_t *arg, uint64_t *xmm0);          /* cpu.S: 12 numbers, the first four in both kinds of register */
+#endif
 volatile int ArmStop; volatile uint32_t ArmInterrupts;
 
 /* ---- what each entry is. A function: what it returns, a colon, its arguments: v nothing, i 32 bits, q 64 bits, d a double, f a single,
@@ -276,7 +280,13 @@ static void Native(Arm *a, const Slot *s, int soft) {
         case 'f': if(soft) { v[k] = WORD(w); w++; } else v[k] = a->f.w[fp++]; break;
         case '.': for(int j = k; j < 8; j++, w++) v[j] = WORD(w); break;
     }
+#ifdef __linux__
+    uint64_t g[12] = {0}, f[8] = {0}; int ng = 0, nf = 0;
+    for(int k = 0; k < s->n; k++) if(s->arg[k] == 'd' || s->arg[k] == 'f') f[nf++] = v[k]; else if(s->arg[k] == '.') for(int j = k; j < 8; j++) g[ng++] = v[j]; else g[ng++] = v[k];
+    r = WinCallAny(fn, g, f, &x);
+#else
     r = WinCallAny(fn, v, &x);
+#endif
     if(s->ret == 'd') x = *(uint64_t *)&(double){Nan(*(double *)&x)};
     if(s->ret == 'f' && (uint32_t)x == 0xFFC00000u) x = 0x7FC00000u;
     switch(s->ret) {
@@ -312,7 +322,7 @@ static uint64_t __attribute__((noinline)) Go(uint32_t to, const uint32_t *arg, i
     memset(&a, 0, sizeof(a)); a.nz = a.fnz = 1; a.who = who; a.line = CurrentLinePtr;
     if(isr) { size = ISR_STACK / 4; base = P(IsrStack) + (IsrTop -= size); if(top < 2 * size) Fail("CSUBs in an interrupt call one another without end"); }
     else {                                      /* a part of what is left of this thread's */
-        uint64_t limit = __readgsqword(0x10), sp = WinSP();
+        uint64_t limit = WinStackLow(), sp = WinSP();
         size = sp - limit > 0x80000 ? 0x20000 : (uint32_t)(sp - limit) / 4 & ~15u;
         if(sp < limit + 0x8000) error("Stack overflow");
         base = P(__builtin_alloca_with_align(size, 128));

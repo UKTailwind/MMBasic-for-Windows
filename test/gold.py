@@ -8,13 +8,13 @@ a home folder (the tests in A:/g) and a console port of its own. Outputs and dif
 import os, re, subprocess, sys, time, shutil, types, json, queue, threading
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-CMM2 = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/") + "/CMM2V1.5"; TMP = os.path.join(os.environ["TEMP"], "mmb4w")
-sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie
+CMM2 = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/") + "/CMM2V1.5"; TMP = os.path.join(os.environ.get("TEMP", "/tmp"), "mmb4w")
+sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie, EXENAME
 a = sys.argv[1:]
 def opt(n, d=None): return a[a.index(n) + 1] if n in a else d
 folder = a[0] if a and not a[0].startswith("-") else "cmm2"
 corpus = folder if os.path.isabs(folder) else CMM2 + "/tests/" + folder
-EXE = opt("--exe", os.path.join(ROOT, "MMBasic.exe")); PRE = opt("--pre"); BASE = int(opt("--port", "2600"))
+EXE = opt("--exe", os.path.join(ROOT, EXENAME)); PRE = opt("--pre"); BASE = int(opt("--port", "2600"))
 import serial
 sys.modules["zmodem_pc"] = types.ModuleType("zmodem_pc")
 sys.path.insert(0, CMM2 + "/tools")
@@ -37,7 +37,7 @@ class Win(G.Board):
         b.start()
     def start(b):
         port = BASE + b.k
-        b.p = tie(subprocess.Popen([EXE, "-mute", "-port", str(port), "-console", "-home", b.home, "-log", b.log] + opt("--args", "").split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000))
+        b.p = tie(subprocess.Popen([EXE, "-mute", "-port", str(port), "-console", "-home", b.home, "-log", b.log] + opt("--args", "").split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **({"creationflags": 0x08000000} if os.name == "nt" else {})))
         end = time.time() + 6
         while True:
             try: b.s = serial.serial_for_url("socket://127.0.0.1:%d" % port, timeout=0.02); break

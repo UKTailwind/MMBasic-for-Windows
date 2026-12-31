@@ -84,7 +84,7 @@ int OsPadSend(int id, int report, const void *data, int len);
 void OsPadRumble(int id, int left, int right);
 /* os_com.c: the serial ports, COM1 to COM255 */
 #define OSCOMS 255
-enum { OSCOM_OK, OSCOM_NONE, OSCOM_BUSY, OSCOM_REFUSED };
+enum { OSCOM_OK, OSCOM_NONE, OSCOM_BUSY, OSCOM_REFUSED, OSCOM_DENIED };          /* (DENIED: Linux, whose user is not in the group for it) */
 extern volatile int OsComNews;
 int OsComThere(int n);
 int OsComOpen(int n, int baud, int bits, int parity, int stop);
@@ -144,5 +144,12 @@ int64_t OsCounter(void);
 extern int OsArgc; extern char **OsArgv;
 const char *OsStartFile(const char **args);
 const char *OsHomeDir(void);                                    /* Documents\MMBasic, made if need be */
+#ifdef __linux__
+const char *OsDriveRoot(int letter);            /* os_file.c: the folder a drive's letter stands for */
+int OsDriveOf(const char *path, const char **rest);
+int WinToUtf8(const char *s, char *d, int n);   /* win/fat.c: MMBasic's letters (code page 437) to Linux's, and back; 0: some have none */
+int WinFromUtf8(const char *s, char *d, int n);
+int WinFromUtf8N(const char *s, int len, char *d);          /* (any bytes, their number) */
+#endif
 enum { OSE_OK, OSE_NOFILE, OSE_NOPATH, OSE_EXISTS, OSE_DENIED, OSE_NAME, OSE_FULL, OSE_OTHER, OSE_NOTREADY };
 #endif

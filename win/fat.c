@@ -48,6 +48,19 @@ static int FromUtf8(const char *s, char *d, int n) {     /* 0 if a letter is not
     return ok;
 }
 
+int WinToUtf8(const char *s, char *d, int n) { ToUtf8(s, d, n); return 1; }        /* (for lin/) */
+int WinFromUtf8(const char *s, char *d, int n) { return FromUtf8(s, d, n); }
+int WinFromUtf8N(const char *s, int len, char *d) {      /* what a program printed: any bytes; those that are no letter of UTF-8 stay as they are */
+    int o = 0;
+    for(int i = 0; i < len; ) {
+        unsigned char c = s[i]; int k = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC2 ? 2 : 1, j = 1; char t[8], r[8];
+        while(j < k && i + j < len && (s[i + j] & 0xC0) == 0x80) j++;
+        if(k == 1 || j < k) { d[o++] = c; i++; continue; }
+        memcpy(t, s + i, k); t[k] = 0; i += k;
+        FromUtf8(t, r, sizeof(r)); d[o++] = r[0];
+    }
+    return o;
+}
 static FRESULT Res(int e) {
     switch(e) {
         case OSE_OK: return FR_OK;
@@ -108,15 +121,24 @@ static FRESULT Full(const char *p, char *os) {   /* os: 1200 bytes, a Windows pa
     if(drv != 'A' && !WinDriveThere(drv)) return FR_INVALID_DRIVE;
     if(drv == 'A') { strcpy(os, OsHomeDir()); if(strcmp(u, "/") || !strcmp(os, "")) strcat(os, u); }
     else if(PicoFlavour() && drv == 'C') { strcpy(os, PicoCDir()); if(strcmp(u, "/")) strcat(os, u); }
+#ifdef __linux__                                /* C: is all of this computer, D: and on what is mounted (lin/os_file.c) */
+    else { const char *root = OsDriveRoot(PicoFlavour() && drv == PicoCLetter() ? 'C' : drv); if(!root) return FR_INVALID_DRIVE; snprintf(os, 1200, "%s%s", root, u); }
+#else
     else sprintf(os, "%c:%s", PicoFlavour() && drv == PicoCLetter() ? 'C' : drv, u);
+#endif
     return FR_OK;
 }
 int FatWindowsPath(const char *p, char *os) { return Full(p, os); }      /* for the rest of the layer */
 int FatFolder(const char *p) { char os[1200]; OsStat st; return Full(p, os) == FR_OK && OsFileStat(os, &st) == 0 && st.dir; }
 int FatFromWindows(const char *os, char *p, int n) {        /* and the other way: A: for what is in its folder */
     char u[1200]; const char *h = OsHomeDir(); int k = 0;
+#ifdef __linux__
+    k = strlen(h);
+    if(!strncmp(h, os, k) && os[k] == '/') snprintf(u, sizeof(u), "A:%s", os + k); else { const char *r; int d = OsDriveOf(os, &r); snprintf(u, sizeof(u), "%c:%s", d, *r ? r : "/"); }
+#else
     while(h[k] && (toupper((uint8_t)h[k]) == toupper((uint8_t)os[k]) || (strchr("/\\", h[k]) && os[k] && strchr("/\\", os[k])))) k++;
     if(!h[k] && (os[k] == '\\' || os[k] == '/')) snprintf(u, sizeof(u), "A:%s", os + k); else snprintf(u, sizeof(u), "%s", os);
+#endif
     if(PicoFlavour() && toupper((uint8_t)u[0]) == 'C') u[0] = PicoCLetter();    /* (the PC's own C:) */
     for(char *c = u; *c; c++) if(*c == '\\') *c = '/';
     return strlen(u) >= (unsigned)n || u[1] != ':' || !FromUtf8(u, p, n);

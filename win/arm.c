@@ -315,10 +315,31 @@ static float __attribute__((noinline, cold)) NaN2S(uint32_t a, uint32_t b) {
 #define FIXS(r, x, y) ({ float _r = (r); __builtin_expect(_r != _r, 0) ? NaN2S(W(x), W(y)) : _r; })
 
 /* a * b + c, rounded once. mingw's fma() is not: its last bit is wrong one time in four */
+#ifdef __aarch64__
+static double PcFma(double a, double b, double c) { return __builtin_fma(a, b, c); }
+static float PcFmaS(float a, float b, float c) { return __builtin_fmaf(a, b, c); }
+#else
 static double PcFma(double a, double b, double c) __attribute__((target("fma")));
 static double PcFma(double a, double b, double c) { return _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c))); }
 static float PcFmaS(float a, float b, float c) __attribute__((target("fma")));
 static float PcFmaS(float a, float b, float c) { return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(c))); }
+#endif
+static inline double Root(double x) { double r;
+#ifdef __aarch64__
+    __asm("fsqrt %d0, %d1" : "=w"(r) : "w"(x));
+#else
+    __asm("sqrtsd %1, %0" : "=x"(r) : "x"(x));
+#endif
+    return r;
+}
+static inline float RootS(float x) { float r;
+#ifdef __aarch64__
+    __asm("fsqrt %s0, %s1" : "=w"(r) : "w"(x));
+#else
+    __asm("sqrtss %1, %0" : "=x"(r) : "x"(x));
+#endif
+    return r;
+}
 static uint64_t Parts(double x, int *e) {       /* x = m * 2^e, m from 2^52 to below 2^53 */
     uint64_t q = Q(x), m = q & 0xFFFFFFFFFFFFFull; int k = q >> 52 & 0x7FF;
     if(k) { *e = k - 1075; return m | 1ull << 52; }
@@ -912,7 +933,7 @@ L_VMLA: DD = Mla(0, ip->x, DD, DN, DM); DONE;
 L_VFMA: DD = Mla(1, ip->x, DD, DN, DM); DONE;
 L_VNEG: f->q[ip->d] = f->q[ip->m] ^ SIGN; DONE;
 L_VABS: f->q[ip->d] = f->q[ip->m] & ~SIGN; DONE;
-L_VSQRT: DD = FIX(_mm_cvtsd_f64(_mm_sqrt_pd(_mm_set1_pd(DM))), DM, DM); DONE;
+L_VSQRT: DD = FIX(Root(DM), DM, DM); DONE;
 #define FCMP(x, y) do { double p = (x), q = (y); a->fc = !(p < q); a->fv = 0; if(p == q) a->fnz = 0; else if(p < q) a->fnz = 0x80000000u; else { a->fnz = 1; if(!(p > q)) a->fv = 1; } } while(0)
 L_VCMP: FCMP(DD, DM); DONE;
 L_VCMPZ: FCMP(DD, 0.0); DONE;
@@ -930,7 +951,7 @@ L_FS: {
         case O_VDIV: *d = FIXS(n / m, n, m); break;
         case O_VMLA: *d = MlaS(0, ip->x, *d, n, m); break;  case O_VFMA: *d = MlaS(1, ip->x, *d, n, m); break;
         case O_VNEG: f->w[ip->d] = w ^ SIGNS; break;        case O_VABS: f->w[ip->d] = w & ~SIGNS; break;
-        case O_VSQRT: *d = FIXS(_mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ss(m))), m, m); break;
+        case O_VSQRT: *d = FIXS(RootS(m), m, m); break;
         case O_VCMP: FCMP(*d, m); break;                    case O_VCMPZ: FCMP(*d, 0.0); break;
         case O_VCVTDI: *d = (float)(int32_t)w; break;       case O_VCVTDU: *d = (float)w; break;
         case O_VCVTID: f->w[ip->d] = (uint32_t)ToInt(m, 32); break;

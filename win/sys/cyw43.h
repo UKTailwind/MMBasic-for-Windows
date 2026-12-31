@@ -37,6 +37,7 @@ int cyw43_wifi_pm(cyw43_t *self, uint32_t pm);
 int cyw43_wifi_link_status(cyw43_t *self, int itf);
 int cyw43_tcpip_link_status(cyw43_t *self, int itf);
 int cyw43_wifi_leave(cyw43_t *self, int itf);
+void dhcp_stop(struct netif *n);
 int cyw43_wifi_get_rssi(cyw43_t *self, int32_t *rssi);
 int cyw43_ioctl(cyw43_t *self, uint32_t cmd, size_t len, uint8_t *buf, uint32_t iface);
 int cyw43_wifi_scan(cyw43_t *self, cyw43_wifi_scan_options_t *opts, void *env, int (*result_cb)(void *, const cyw43_ev_scan_result_t *));

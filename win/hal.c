@@ -24,7 +24,7 @@ void HAL_Delay(uint32_t ms) { uint64_t end = OsMicros() + ms * 1000ull; while(Os
 uint32_t HAL_GetREVID(void) { return 0x2003; }
 void uSec(unsigned int us) {                    /* the PC's time given back while there is enough of it */
     uint64_t end = OsMicros() + us, now;
-    while((now = OsMicros()) < end) if(end - now > 2500 && !WinPrimask && !WinInISR) OsSleepMs((int)((end - now) / 1000) - 1); else _mm_pause();
+    while((now = OsMicros()) < end) if(end - now > 2500 && !WinPrimask && !WinInISR) OsSleepMs((int)((end - now) / 1000) - 1); else WinPause();
 }
 uint32_t WinCycles(void) { return (uint32_t)(OsMicros() * 480); }
 void WinRelax(void) { if(!WinInISR && !WinPrimask) OsTickWait(); }
@@ -321,8 +321,18 @@ HAL_StatusTypeDef HAL_UART_Receive_IT(UART_HandleTypeDef *u, uint8_t *d, uint16_
 int WinStackSize(int asked) { return (0x10000 + asked * 4 + 0xFFFF) & ~0xFFFF; }
 char *WinStackAlloc(int size) { return OsAlloc(size); }
 void WinStackFree(char *s) { OsFree(s); }
-uint32_t *WinStackMake(char *stack, int size, void (*fn)(void)) {      /* as ThreadSwap leaves one: win/cpu.S */
+uint32_t *WinStackMake(char *stack, int size, void (*fn)(void)) {      /* as ThreadSwap leaves one: win/cpu.S, lin/cpu_*.S */
     uint64_t *r = (uint64_t *)((((uintptr_t)stack + size) & ~63ull) - 64);
+#if defined(__linux__) && defined(__x86_64__)   /* the limit, 6 registers, where to go on */
+    memset(r - 7, 0, 72);
+    r[-7] = (uintptr_t)stack; r[0] = (uint64_t)(uintptr_t)fn;
+    return (uint32_t *)(r - 7);
+#elif defined(__linux__)                        /* the limit, 8 floating-point registers, x19 to x30 */
+    r -= 22;
+    memset(r, 0, 176);
+    r[0] = (uintptr_t)stack; r[21] = (uint64_t)(uintptr_t)fn;
+    return (uint32_t *)r;
+#endif
     *r = (uint64_t)(uintptr_t)fn;
     uint64_t *g = r - 11;                       /* 8 registers above: 3 limits */
     memset(g, 0, 88);

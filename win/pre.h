@@ -9,7 +9,9 @@
 #include <stddef.h>
 #include <string.h>
 #include <math.h>
+#ifdef __x86_64__
 #include <x86intrin.h>                          /* (before ST's headers, whose __I and __O it uses as names) */
+#endif
 #include <setjmp.h>                             /* (sys/setjmp.h: the layer's own) */
 typedef unsigned int uint;
 #ifndef M_TWOPI
@@ -25,7 +27,18 @@ char *strndup(const char *s, size_t n);
 #include "winlim.h"
 
 /* the stack (win/cpu.S, win/hal.c) */
-static inline uint32_t WinSP(void) { uint64_t r; __asm volatile("movq %%rsp, %0" : "=r"(r)); return (uint32_t)r; }
+#define WinSP() __get_MSP()
+#ifdef __linux__                                /* the lowest address of the stack in use: lin/cpu_*.S keep it; Windows has it in the thread's block */
+extern uint64_t WinStackLimit;
+#define WinStackLow() WinStackLimit
+#else
+#define WinStackLow() __readgsqword(0x10)
+#endif
+#ifdef __aarch64__
+#define WinPause() __asm volatile("yield")
+#else
+#define WinPause() _mm_pause()
+#endif
 #define WIN_STACK_BASE 0x21000000               /* the interpreter's own: 4 MB, "_ebss" to "_estack" */
 #define WIN_STACK_SIZE 0x400000
 #define WinOnMainStack(sp) ((uint32_t)(sp) - WIN_STACK_BASE < WIN_STACK_SIZE)

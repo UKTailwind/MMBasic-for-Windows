@@ -5,6 +5,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include "os.h"
+extern void error(char *msg, ...);
 #include "HdmiAudio.h"
 int SDIOcard, SDspeedRun, CurrentSPISpeed, G3Hardware;
 BYTE NotReadyDrive;
