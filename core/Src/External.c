@@ -378,7 +378,7 @@ extern inline void PinSetBit(int pin, unsigned int offset) {
 	case LATINV:
 		WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);return;
 	case TRISSET:
-		GPIO_InitDef.Pull = GPIO_NOPULL; //set as input with no pullup or down
+		GPIO_InitDef.Pull = GPIO_PULLUP;                              // (as it ends on the CMM2, by way of the next two cases)
 		GPIO_InitDef.Pin = PinDef[pin].bitnbr;
 		GPIO_InitDef.Mode = GPIO_MODE_INPUT;
 		GPIO_InitDef.Speed = GPIO_SPEED_FREQ_VERY_HIGH;

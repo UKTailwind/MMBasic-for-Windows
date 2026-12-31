@@ -13,5 +13,6 @@ if [ "$1" = sync ]; then
 fi
 rsync -rt --exclude=__pycache__ --exclude=/test/native --exclude=/tools/shot.py test tools $T/src/; [ -d apps-linux ] && rsync -rt apps-linux $T/src/
 f=$1; shift; cd $T/src || exit
+[ "$f" = pins.py ] || export MMBASIC_NOPINS=1          # (no other test may touch a Raspberry Pi's connector: many of the CMM2's own set pins)
 case $f in net.py|cases.py|telnet2.py) exec unshare -rn bash -c 'ip link set lo up; exec python3 test/"$@"' x $f "$@";; esac     # (a network of its own, where the ports below 1024 are free to use: telnet's and TFTP's)
 exec python3 test/$f "$@"

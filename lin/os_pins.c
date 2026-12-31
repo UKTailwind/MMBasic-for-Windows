@@ -42,7 +42,7 @@ int OsPins(void) {                              /* 0, or which Raspberry Pi */
     if(Pi >= 0) return Pi;
     Pi = 0;
     memset(Fd, -1, sizeof(Fd));
-    if(OsOptionText("nopins") || !Text("/proc/device-tree/model", m, sizeof(m)) || !strstr(m, "Raspberry Pi")) return 0;
+    if(OsOptionText("nopins") || getenv("MMBASIC_NOPINS") || !Text("/proc/device-tree/model", m, sizeof(m)) || !strstr(m, "Raspberry Pi")) return 0;
     for(int i = 0; i < 32 && Chip < 0; i++) {
         struct gpiochip_info c; int f;
         sprintf(d, "/dev/gpiochip%d", i); f = open(d, O_RDWR | O_CLOEXEC);

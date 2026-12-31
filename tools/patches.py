@@ -349,7 +349,7 @@ for f, l in {
         ('re', 'PinDef\\[pin\\]\\.sfr->IDR & PinDef\\[pin\\]\\.bitnbr', 'WinPinsIn(PinDef[pin].sfr, PinDef[pin].bitnbr)', 0),
         ('sub', 'GPPortReg[i]->ODR : GPPortReg[i]->IDR;', 'GPPortReg[i]->ODR : WinPinsIn(GPPortReg[i], 0xFFFF);'),
         ('sub', '    PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR);\n', '    if(!WinPinsThere()) { PinSetBit(pin, CNPUCLR);  PinSetBit(pin, CNPDCLR); }\n'),
-        ('sub', '\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\tcase TRISCLR:\n', '\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\t\treturn;\n\tcase TRISCLR:\n'),
+        ('sub', '\tcase TRISSET:\n\t\tGPIO_InitDef.Pull = GPIO_NOPULL; //set as input with no pullup or down\n\t\tGPIO_InitDef.Pin = PinDef[pin].bitnbr;\n\t\tGPIO_InitDef.Mode = GPIO_MODE_INPUT;\n\t\tGPIO_InitDef.Speed = GPIO_SPEED_FREQ_VERY_HIGH;\n\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\tcase TRISCLR:\n', '\tcase TRISSET:\n\t\tGPIO_InitDef.Pull = GPIO_PULLUP;                              // (as it ends on the CMM2, by way of the next two cases)\n\t\tGPIO_InitDef.Pin = PinDef[pin].bitnbr;\n\t\tGPIO_InitDef.Mode = GPIO_MODE_INPUT;\n\t\tGPIO_InitDef.Speed = GPIO_SPEED_FREQ_VERY_HIGH;\n\t\tHAL_GPIO_Init(PinDef[pin].sfr, &GPIO_InitDef);\n\t\treturn;\n\tcase TRISCLR:\n'),
         ('sub', 'void IRSendSignal(int pin, int half_cycles) {\n', 'void IRSendSignal(int pin, int half_cycles) {\n    if(WinPinsThere()) { WinIrPulses(pin, half_cycles); return; }\n'),
         ('sub', '    \tp-=(nbr*colours);\n', '    \tp-=(nbr*colours);\n    \tif(WinWs2812(pin, (uint8_t *)p, nbr*colours, T1H, T1L, T0H)) return;\n'),
     ],
