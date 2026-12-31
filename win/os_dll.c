@@ -19,7 +19,7 @@ static void *From(const WCHAR *dll, const char *name) {
     ret WINAPI name args { static ret (WINAPI *f) args; if(!f) f = (ret (WINAPI *) args)From(dll, #name); return f ? f call : (none); } \
     void *const __imp_##name = (void *)name;
 
-FN(L"d2d1.dll", HRESULT, D2D1CreateFactory, (int type, const void *id, const void *how, void **to), (type, id, how, to), E_FAIL)       /* (with -direct2d) */
+FN(L"d2d1.dll", HRESULT, D2D1CreateFactory, (int type, const void *id, const void *how, void **to), (type, id, how, to), E_FAIL)       /* (not with -gdi) */
 FN(L"dwmapi.dll", HRESULT, DwmSetWindowAttribute, (HWND w, DWORD what, const void *v, DWORD n), (w, what, v, n), E_FAIL)
 FN(L"bcrypt.dll", LONG, BCryptGenRandom, (void *alg, UCHAR *to, ULONG n, ULONG flags), (alg, to, n, flags), (LONG)0xC0000002)      /* (STATUS_NOT_IMPLEMENTED) */
 FN(L"iphlpapi.dll", ULONG, GetAdaptersAddresses, (ULONG family, ULONG flags, void *r, void *to, ULONG *n), (family, flags, r, to, n), ERROR_NOT_SUPPORTED)

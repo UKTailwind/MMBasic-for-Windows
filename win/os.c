@@ -23,7 +23,7 @@ volatile uint32_t WinPrimask = 1, WinBasepri = 0, WinInISR = 0;
 void WinRunOn(void (*fn)(void), void *stacktop, void *stacklimit);
 int OsArgc; char **OsArgv;
 static HANDLE MainThread;
-static volatile LONG ResetDue, Stopped;
+static volatile LONG ResetDue, ResetAsked, Stopped;
 static LARGE_INTEGER QpcFreq, QpcStart;
 static FILE *Log;
 
@@ -253,7 +253,7 @@ static void ResetNow(void) {                    /* in the interpreter's thread, 
             VirtualAlloc((void *)(uintptr_t)Map[i].base, Map[i].size, MEM_COMMIT, PAGE_READWRITE);
         }
     WinRegisters();
-    ResetDue = 0;
+    ResetDue = ResetAsked = 0;
     WinRunOn(Boot, (void *)(uintptr_t)(STACK_BASE + STACK_SIZE - 64), (void *)(uintptr_t)STACK_BASE);
 }
 static uint8_t *Scrap;                          /* a stack to reset from: the caller's is about to go */
@@ -265,12 +265,19 @@ void OsReset(void) {
 }
 
 /* ---- the interrupts ---- */
+/* the reset key, from the window's thread. The interpreter's thread is sent to the reset by the interrupt thread, for 0.3 s only from code of our own or a program's
+   (not from the middle of a call of Windows'), then from anywhere, also from where it has the interrupts turned off and never on again */
+static uint64_t AskedAt;
+void WinResetWhy(void);
+void OsResetAsk(void) { OsLog("a reset is asked for"); AskedAt = OsMicros(); MemoryBarrier(); ResetAsked = 1; }
+int OsResetWaits(void) { return ResetAsked; }
 static void Hold(void) {                        /* the interpreter's thread stopped, where interrupts are on */
     CONTEXT c;
     for(int n = 0;; n++) {
         SuspendThread(MainThread);
         c.ContextFlags = CONTEXT_CONTROL;
         GetThreadContext(MainThread, &c);       /* (it has stopped only when this returns) */
+        if(ResetAsked && OsMicros() - AskedAt > 1000000) return;
         if(!WinPrimask) return;                 /* (WinBasepri holds off PendSV alone, the only priority the firmware masks: PendingRun) */
         ResumeThread(MainThread);
         if(n < 50) for(int k = 0; k < 200; k++) YieldProcessor();
@@ -281,6 +288,7 @@ static void Hold(void) {                        /* the interpreter's thread stop
 static void SendTo(CONTEXT *c, void *fn);
 static DWORD InterruptId, MainId;
 static int TestFault;
+static void Hang(void) { WinPrimask = 1; for(;;) YieldProcessor(); }        /* (-testfault h: nothing answers any more, but for the reset key) */
 static DWORD WINAPI Interrupts(void *arg) {
     HANDLE t = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     uint64_t due = OsMicros() + 1000, now;
@@ -301,15 +309,23 @@ static DWORD WINAPI Interrupts(void *arg) {
         if(ms > 200) ms = 200;                  /* (the PC slept) */
         Hold();
         WinInISR = 15;
-        WinTick(ms);
+        if(!WinPrimask) WinTick(ms);            /* (Hold gives up only for the reset key) */
         if(TestFault && !--TestFault) {         /* -testfault: 3 s after the start, to try what follows one */
             const char *w = OsOptionText("testfault");
+            if(*w == 'h') { CONTEXT c; c.ContextFlags = CONTEXT_CONTROL; GetThreadContext(MainThread, &c); SendTo(&c, Hang); SetThreadContext(MainThread, &c); }
+            if(*w == 'h') { WinInISR = 0; ResumeThread(MainThread); continue; }
             if(*w == 'i') { volatile uintptr_t nowhere = 0x10; *(volatile int *)nowhere = 0; }
             CONTEXT c;
             c.ContextFlags = CONTEXT_CONTROL;
             GetThreadContext(MainThread, &c); c.Rip = 0x20; SetThreadContext(MainThread, &c);
         }
         WinInISR = 0;
+        if(ResetAsked && !ResetDue) {
+            CONTEXT c;
+            c.ContextFlags = CONTEXT_CONTROL;
+            GetThreadContext(MainThread, &c);
+            if(c.Rip < 0x100000000ull || OsMicros() - AskedAt > 300000) { WinResetWhy(); ResetDue = 1; }
+        }
         if(ResetDue) {                          /* the thread sent to the reset from wherever it is */
             CONTEXT c;
             c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;

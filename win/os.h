@@ -72,7 +72,7 @@ int OsWindowIsFull(void);
 void OsWindowPointer(int show);
 void OsPointerTo(int x, int y, int w, int h);   /* the mouse's pointer to a pixel of a picture w by h */
 void OsPointerBy(int x, int y, int w, int h);   /* or so many of its pixels from where it is */
-int OsWindowActive(void);
+int OsWindowActive(void); const char *OsMouseHint(void); void OsResetAsk(void); int OsResetWaits(void); void WinMouseIs(int *x, int *y, int *w, int *h);
 /* os_pad.cpp: the game controllers */
 enum { OSP_ATTACH, OSP_DETACH, OSP_REPORT };
 typedef struct { uint8_t kind, id, xbox, len; uint16_t vid, pid; uint8_t data[64]; } OsPad;

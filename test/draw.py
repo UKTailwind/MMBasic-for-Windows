@@ -2,7 +2,7 @@
 """draw.py: the window's picture against the program's own (SAVE IMAGE), made larger or smaller here with PIL: the same where each pixel is a whole number of the screen's
 (but for 1 in the BMP's own rounding of 16-bit colours),
 nearly so elsewhere; after a change of a few rows too. And a start at which a DLL throws an exception and catches it itself (-testfault throw), which ended RC1 on a user's
-PC on 31 December 2026: MMBasic must go on. All of it is done twice: as it is, and with -direct2d. Then -direct2d with a copy of the exe that cannot find
+PC on 31 December 2026: MMBasic must go on. All of it is done twice: with -gdi, and as it is, by Direct2D. Then a copy of the exe that cannot find
 Direct2D, which must draw all the same. Pictures: %TEMP%/mmb4w/draw."""
 import os, sys, time, shutil, threading
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE) + "/tools"); sys.dont_write_bytecode = True
@@ -26,7 +26,7 @@ Do : Loop
 MODES = {"800x600": "1,16", "640x480": "8,8", "320x240": "7,12", "1280x720": "11,8", "848x480": "10,8", "1920x1080": "16,8"}
 def one(k, name, mon, d2d):
     h = T + "/h%d" % k; shutil.rmtree(h, ignore_errors=True); os.makedirs(h, exist_ok=True); open(h + "/t.bas", "w").write(P.replace("%s", MODES[name], 1))
-    r = shot.Run(home=h, port=3300 + k, args=["-local"] + (["-monitor", mon] if mon != "this" else []) + (["-direct2d"] if d2d else [])); o = ""; end = time.time() + 8
+    r = shot.Run(home=h, port=3300 + k, args=["-local"] + (["-monitor", mon] if mon != "this" else []) + ([] if d2d else ["-gdi"])); o = ""; end = time.time() + 8
     while not o.rstrip().endswith(">") and time.time() < end: o += r.read(.2)
     time.sleep(1); was = o + r.read(.2); r.send('RUN "t.bas"'); o = ""; end = time.time() + 8
     while not os.path.exists(h + "/done") and time.time() < end: o += r.read(.2)
@@ -53,6 +53,6 @@ r = shot.Run(home=T + "/ht", port=3399, args=["-local", "-testfault", "throw"]);
 ok = r.p.poll() is None and "42" in o and "was caught, and this went on" in L; r.close(); print("ok   " if ok else "WRONG", "an exception that a DLL throws and catches")
 b = open(os.path.dirname(HERE) + "/MMBasic.exe", "rb").read(); n = "d2d1.dll\0".encode("utf-16le"); assert b.count(n) == 1
 exe = T + "/no_d2d.exe"; open(exe, "wb").write(b.replace(n, "d2d9.dll\0".encode("utf-16le")))
-r = shot.Run(exe=exe, home=T + "/hn", port=3398, args=["-local", "-direct2d"]); time.sleep(2.5); r.read(.3); a = shot.shot(r.h, T + "/no_d2d.png").convert("RGB"); L = open(r.log, errors="replace").read()
-go = r.p.poll() is None and "Direct2D would not work" in L and len(a.getcolors(1 << 24)) > 2; r.close(); print("ok   " if go else "WRONG", "-direct2d without Direct2D: drawn all the same"); ok = ok and go
+r = shot.Run(exe=exe, home=T + "/hn", port=3398, args=["-local"]); time.sleep(2.5); r.read(.3); a = shot.shot(r.h, T + "/no_d2d.png").convert("RGB"); L = open(r.log, errors="replace").read()
+go = r.p.poll() is None and "Direct2D would not work" in L and len(a.getcolors(1 << 24)) > 2; r.close(); print("ok   " if go else "WRONG", "a PC without Direct2D: drawn all the same"); ok = ok and go
 bad = sum(not v[0] for v in out.values()) + (not ok); print(bad, "wrong"); sys.exit(bool(bad))

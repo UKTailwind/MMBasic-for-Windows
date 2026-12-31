@@ -353,6 +353,7 @@ void WinTick(int ms) {
     { extern void WinCSubTick(void); WinCSubTick(); }
 }
 void WinCrashLoop(void);
+void WinResetWhy(void) { extern volatile int ConsoleTxBufHead, ConsoleTxBufTail; ConsoleTxBufTail = ConsoleTxBufHead; _excep_code = Option.Autorun ? RESTART_NOAUTORUN : 0; }     /* the reset key: as the CMM2's button, but to the prompt with OPTION AUTORUN too */
 void WinCrash(uint32_t pc, uint32_t lr, uint32_t addr) {
     static uint64_t when[3]; static int k;          /* (three in ten seconds with nothing typed: it cannot start) */
     uint64_t now = OsMicros();

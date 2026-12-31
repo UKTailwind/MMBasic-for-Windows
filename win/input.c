@@ -80,6 +80,7 @@ void WinMouseTo(int c, int x, int y) {
     if(c == 2) AtX = x, AtY = y;
     __set_PRIMASK(was);
 }
+void WinMouseIs(int *x, int *y, int *w, int *h) { *x = mousestruct[2].ax; *y = mousestruct[2].ay; *w = HRes; *h = VRes; }     /* (for the window) */
 void LayerInputTick(void) {
     OsInput e;
     extern bool USBenabled;
@@ -98,6 +99,7 @@ void LayerInputTick(void) {
             hid_keyboard_report_t r; memset(&r, 0, sizeof(r));
             Locks = e.locks; SetLocks();
             r.modifier = e.mods; memcpy(r.keycode, e.keys, 6);
+            { extern uint8_t KeyRaw[8]; memcpy(KeyRaw, &r, 8); }       /* (for apps, keys_raw: on the CMM2 tuh_hid_report_received_cb does it) */
             memcpy((void *)&HID[0].report[1], &r, sizeof(r)); HID[0].report[0] = sizeof(r); HID[0].report_timer = 0;
             process_kbd_report(&r, 0);
             SetLocks();
@@ -120,11 +122,12 @@ void LayerInputTick(void) {
 extern int TextChanged;                         /* Editor.c; cleared at the prompt (wincmd.c) */
 const char *OsCloseQuestion(void) { return TextChanged ? "The text in the editor has changes that are not saved. Close MMBasic and lose them?" : NULL; }
 void OsTitleTick(void) {                        /* the program's name in the window's title */
-    static char was[STRINGSIZE + 20]; char t[STRINGSIZE + 20]; const char *n = NULL, *e;
+    static char was[STRINGSIZE + 80]; char t[STRINGSIZE + 80]; const char *n = NULL, *e;
     char *m = *(char *volatile *)&ProgMemory;       /* (another thread's: NULL for a moment after a reset, so it is read once) */
     if(m && ImageIsCurrentAt(m)) n = m + T_NEWLINE_HDR + IMAGE_NAME;
     if(n && (e = strrchr(n, '/')) != NULL) n = e + 1;
     if(n && *n) snprintf(t, sizeof(t), "%.200s - MMBasic", n); else strcpy(t, "MMBasic");
+    if(OsMouseHint()) strcat(t, " - "), strcat(t, OsMouseHint());
     if(!strcmp(t, was)) return;
     strcpy(was, t);
     char u[700]; int k = 0;

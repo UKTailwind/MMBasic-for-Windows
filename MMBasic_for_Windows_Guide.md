@@ -191,6 +191,8 @@ never the whole screen unless you ask for that. You can drag its edges, and its 
 | paste text at the prompt, in `INPUT`, in `AUTOSAVE` and in the editor | Ctrl+V or Shift+Insert | Paste text |
 | paste text into a program that reads the keys itself, as if it were typed | Ctrl+Shift+V | |
 | stop the program | Ctrl+C | Stop the program |
+| get the mouse back from a program that holds it | Ctrl+Alt: press both and let go | |
+| reset MMBasic, whatever it is doing, as with the CMM2's reset button | Ctrl+Alt+R | Reset MMBasic |
 | see the files | | Open the A: folder |
 | close it | Alt+F4 | Close |
 
@@ -286,7 +288,8 @@ error that gives its name and the place in its code. Ctrl+C stops one that never
 
 - **Sound** goes to the PC's usual output. All the CMM2's `PLAY` commands work: WAV, FLAC, MP3, MOD, MIDI and OPL, TTS, SOUND, BBC.
 - **The mouse** is the CMM2's: `GUI CURSOR`, `DEVICE(MOUSE ...)`, `CONTROLLER MOUSE` and the interrupts. A game that turns with the mouse, and so keeps
-  putting it back in the middle, holds the pointer inside the window. It is free again after a second at rest, or with Alt+Tab.
+  putting it back in the middle, holds the pointer inside the window. **Ctrl+Alt** (press both and let go) or Alt+Tab frees it. Click the
+  picture to give it back. A line on the picture says so when a program takes the mouse.
 - **Gamepads**: Xbox pads, and USB PlayStation, Nintendo and other pads, with the CMM2's `GAMEPAD` commands and `DEVICE(GAMEPAD ...)`. MMBasic says so when one is
   plugged in, with its channel.
 - **COM ports**: `OPEN "COM6:115200" AS #1` is the PC's own COM6. `LIST COM PORTS` shows what there is, and `COMPORT(6)` is 1 if there is a COM6.
@@ -457,7 +460,7 @@ They come before the program's name, if there is one.
 | `-port n` | the serial console is a telnet port on this PC |
 | `-local` | only programs on this PC can reach its servers, and the firewall does not ask |
 | `-background` | the window does not come to the front. Pasting is off |
-| `-direct2d` | the graphics card draws the window. It can take less of the processor's time with a large window. If Direct2D does not start, MMBasic draws as usual |
+| `-gdi` | MMBasic draws the window without the graphics card. It does so by itself if Direct2D, Windows' way to the card, does not start |
 | `-wav file` | the sound is written to a file too |
 | `-log file` | notes for finding faults |
 

@@ -89,8 +89,8 @@ static void Place(int cw, int ch, Rect *r) {
     double w = floor(NatW * s + 0.5), h = floor(NatH * s + 0.5), x = floor((cw - w) / 2), y = floor((ch - h) / 2);
     r->left = (float)x; r->top = (float)y; r->right = (float)(x + w); r->bottom = (float)(y + h);
 }
-/* The picture is made the window's size here and given to Windows as it is, with nothing of the graphics card's driver: Direct2D, which did this until RC1 (now -direct2d),
-   ended the program at its start on one user's PC. This is fast enough: 3 ms a frame here for a window of 1920 x 1080 that changes all over. Enlarged, a pixel stays sharp: only
+/* The picture is made the window's size here and given to Windows as it is, with nothing of the graphics card's driver: with -gdi, and where
+   Direct2D does not start or gives up. This is fast enough: 3 ms a frame here for a window of 1920 x 1080 that changes all over. Enlarged, a pixel stays sharp: only
    where one ends within a pixel of the screen are the two mixed. Made smaller, neighbours are mixed. Only the rows that changed are made and shown. */
 struct Step { int from; uint32_t part; };       /* for one of the screen's: which of the picture's, and how much of the next one, of 256 */
 static void Steps(Step *s, int n, int from) {
@@ -171,7 +171,7 @@ static void Spend(double a, double b, double c) {
     if(since && OsOptionText("testdraw")) OsLog("drawn %d in %.0f ms: made in %.2f, shown in %.2f, the longest %.2f ms", Spent.n, c - since, Spent.make / Spent.n, Spent.show / Spent.n, Spent.most);
     since = c; memset(&Spent, 0, sizeof(Spent));
 }
-/* -direct2d: the graphics card draws it, which takes less of the processor's time. false: it would not start, or gave up, and the picture is drawn as above */
+/* The graphics card draws it, which takes less of the processor's time. false: it would not start, or gave up, and the picture is drawn as above */
 static bool Direct2D(void) {
     ID2D1Factory *fac = NULL; ID2D1HwndRenderTarget *rt = NULL; ID2D1Bitmap *bm = NULL; ID2D1BitmapRenderTarget *big = NULL;
     int bw = 0, bh = 0, bigk = 0, fails = 0; UINT rw = 0, rh = 0; DWORD last = 0;
@@ -233,7 +233,7 @@ static bool Direct2D(void) {
 }
 static DWORD WINAPI Draw(void *) {
     OsThrowTest();
-    if(OsOptionText("direct2d")) {
+    if(!OsOptionText("gdi")) {
         if(Direct2D()) return 0;
         OsLog("Direct2D would not work: the picture is drawn without it"); InterlockedExchange(&Redraw, 1);
     }
@@ -530,8 +530,54 @@ static ULONGLONG HeldAt; static int Holds; static bool Held;    /* a game moves 
 static bool MayMove(HWND w) { return !Background && !IsIconic(w) && (GetForegroundWindow() == w || OsOptionText("testplace")); }
 static void HoldIn(HWND w) { RECT c; GetClientRect(w, &c); MapWindowPoints(w, NULL, (POINT *)&c, 2); ClipCursor(&c); }
 static void LetGo(HWND w) { Holds = 0; if(Held) { Held = false; ClipCursor(NULL); PostMessageW(w, WM_POINTER, 0, 0); } }
+/* The way out of such a game: Ctrl+Alt, both pressed and let go with nothing else, or another window. The mouse is then Windows' own, and the program sees
+   nothing of it, till the picture is clicked. (At rest it is let go too, but the next move would take it again.) */
+static bool Taken, Free, BothOn; static ULONGLONG ResetAt; static HWND Note; static ULONGLONG NoteAt, NoteLast;
+static void NoteHide(void) { if(Note) { DestroyWindow(Note); Note = NULL; } }
+static void NoteShow(HWND w, const WCHAR *t) {                  /* a line over the picture for 5 s: the title is not looked at, and is not there in full screen */
+    NoteHide();
+    if(GetForegroundWindow() != w) return;
+    int dpi = GetDpiForWindow(w); if(dpi < 96) dpi = 96;
+    HFONT f = CreateFontW(-MulDiv(12, dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"); static HFONT kept;
+    if(kept) DeleteObject(kept);
+    kept = f;
+    HDC d = GetDC(w); HGDIOBJ o = SelectObject(d, f); SIZE z = {200, 20}; GetTextExtentPoint32W(d, t, lstrlenW(t), &z); SelectObject(d, o); ReleaseDC(w, d);
+    RECT c; GetClientRect(w, &c); MapWindowPoints(w, NULL, (POINT *)&c, 2);
+    int cw = z.cx + z.cy * 2, ch = z.cy * 2;
+    Note = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW, L"STATIC", t, WS_POPUP | SS_CENTER | SS_CENTERIMAGE, (c.left + c.right - cw) / 2, c.bottom - ch * 2, cw, ch, w, NULL, GetModuleHandleW(NULL), NULL);
+    if(!Note) return;
+    SendMessageW(Note, WM_SETFONT, (WPARAM)f, 0); SetLayeredWindowAttributes(Note, 0, 225, LWA_ALPHA); ShowWindow(Note, SW_SHOWNOACTIVATE); NoteAt = GetTickCount64();
+}
+const char *OsMouseHint(void) { return Free ? "click the picture to give the mouse back" : Taken ? "Ctrl+Alt frees the mouse" : NULL; }     /* (for the title) */
+static void SetFree(HWND w, bool on) {
+    if(Free == on || (on && !Taken)) return;
+    Free = on; OsLog(on ? "the mouse is free" : "the mouse is the program's again"); LetGo(w); PostMessageW(w, WM_POINTER, 0, 0); OsTitleTick();
+    if(on) NoteShow(w, L"The mouse is free. Click the picture to give it back."); else NoteHide();
+}
+static void Took(HWND w) {
+    Taken = true; OsTitleTick();
+    if(!NoteLast || GetTickCount64() - NoteLast > 120000) { OsLog("a program holds the mouse"); NoteShow(w, L"The program has the mouse. Ctrl+Alt frees it, Ctrl+Alt+R resets MMBasic."); }
+    NoteLast = GetTickCount64();
+}
+/* Ctrl+Alt+R: the CMM2's reset button. No app or part of MMBasic has these keys (all of their sources searched, 31 December 2026), and the program does not see them */
+static void Reset(HWND w) {
+    const char *q = OsCloseQuestion() ? "The text in the editor has changes that are not saved. Reset MMBasic and lose them?" : NULL;
+    if(q && MessageBoxA(w, q, "MMBasic", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK) return;
+    SetFree(w, true); NoteHide(); OsResetAsk(); ResetAt = GetTickCount64();
+}
+static void NotTaken(HWND w) { if(Taken) { Taken = Free = false; NoteLast = 0; NoteHide(); OsTitleTick(); PostMessageW(w, WM_POINTER, 0, 0); } }
+static void PutAt(HWND w, int x, int y, int pw, int ph) {       /* the pointer to x, y of the program's picture, if it is in the window */
+    RECT c; Rect r; POINT q;
+    GetClientRect(w, &c); GetCursorPos(&q); ScreenToClient(w, &q);
+    if(!PtInRect(&c, q) || pw < 1 || ph < 1) return;
+    Place(c.right, c.bottom, &r);
+    Sent.fx = (x + 0.5f) / pw; Sent.fy = (y + 0.5f) / ph;
+    q.x = Sent.x = (int)(r.left + Sent.fx * (r.right - r.left)); q.y = Sent.y = (int)(r.top + Sent.fy * (r.bottom - r.top)); Sent.on = true;
+    PartX = PartY = 0; Seen.x = Seen.y = -1;
+    ClientToScreen(w, &q); SetCursorPos(q.x, q.y);
+}
 static ULONGLONG Moved; static bool Idle;                      /* full screen: Windows' pointer goes when it has not moved for 3 s */
-static bool Arrow(void) { return PointerWanted && !Held && !Idle; }
+static bool Arrow(void) { return Free || (PointerWanted && !Held && !Idle); }
 static void Mouse(HWND w, LPARAM l, WPARAM keys, int wheel) {
     RECT c; Rect r; OsInput e; memset(&e, 0, sizeof(e));
     static LPARAM at = -1;
@@ -544,7 +590,7 @@ static void Mouse(HWND w, LPARAM l, WPARAM keys, int wheel) {
     e.buttons = ((keys & MK_LBUTTON) != 0) | ((keys & MK_RBUTTON) != 0) << 1 | ((keys & MK_MBUTTON) != 0) << 2 | ((keys & MK_XBUTTON1) != 0) << 3 | ((keys & MK_XBUTTON2) != 0) << 4;
     Put(&e);
 }
-enum { M_FULL = 0x100, M_COPY = 0x110, M_PASTE = 0x120, M_SIZE = 0x130, M_STOP = 0x140, M_FOLDER = 0x150 };
+enum { M_FULL = 0x100, M_COPY = 0x110, M_PASTE = 0x120, M_SIZE = 0x130, M_STOP = 0x140, M_FOLDER = 0x150, M_RESET = 0x160 };
 static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
     switch(m) {
     case WM_KEYDOWN: case WM_SYSKEYDOWN: case WM_KEYUP: case WM_SYSKEYUP: {
@@ -558,6 +604,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         if(p == VK_F4 && alt) { if(on) PostMessageW(w, WM_CLOSE, 0, 0); return 0; }
         if(p == VK_RETURN && alt && !(Mods & 0x40)) { if(on) SetFull(!FullScreen); return 0; }
         if(p == VK_SPACE && alt) return DefWindowProcW(w, m, p, l);
+        if(p == 'R' && (Mods & 0x11) && (Mods & 0x44)) { if(on) { AllUp(); BothOn = false; Reset(w); } return 0; }
         if(on && (p == 'V' || p == 'C') && (Mods & 0x11) && (Mods & 0x22) && !alt) { if(p == 'V') PasteText(); else CopyPicture(); return 0; }
         /* Ctrl+V and Shift+Insert too where text is typed; the editor has its own Ctrl+V, and a program that reads the keys gets them */
         if(on && !alt && WinPasteTo && WinPasteTo != PASTE_TEXT && p == 'V' && (Mods & 0x11) && !(Mods & 0x22)) { PasteText(); return 0; }
@@ -567,25 +614,35 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         if(p == VK_CANCEL) scan = 0x46, ext = 1;
         if(p == VK_SNAPSHOT && !on) { Key(0x37, 1, true); ext = 1; scan = 0x37; }     /* (only its release is told) */
         Key(scan, ext, on);
+        if(p != VK_CONTROL && p != VK_MENU) BothOn = false;
+        else if(on) BothOn = (Mods & 0x11) && (Mods & 0x44) && !(Mods & 0xAA) && !Down[0];
+        else if(BothOn) { BothOn = false; SetFree(w, true); }
         return 0;
     }
     case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: return 0;
     case WM_INPUTLANGCHANGE: Layout = GetKeyboardLayout(0); break;
-    case WM_KILLFOCUS: LetGo(w); AllUp(); break;
-    case WM_SETFOCUS: Layout = GetKeyboardLayout(0); Report(); break;
+    case WM_KILLFOCUS: LetGo(w); AllUp(); BothOn = false; if(Taken) SetFree(w, true); NoteHide(); break;
+    case WM_SETFOCUS: Layout = GetKeyboardLayout(0); Report(); if(Free) NoteShow(w, L"Click the picture to give the mouse back to the program."); break;
+    case WM_CTLCOLORSTATIC: SetTextColor((HDC)p, RGB(255, 255, 255)); SetBkColor((HDC)p, RGB(32, 32, 32)); { static HBRUSH b; if(!b) b = CreateSolidBrush(RGB(32, 32, 32)); return (LRESULT)b; }
     case WM_MOUSEMOVE: {                                        /* (Windows says so too when the window moves or changes size under a mouse at rest) */
         POINT q = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        if(Free) return 0;
         if(MayMove(w)) { GetCursorPos(&q); ScreenToClient(w, &q); l = MAKELPARAM(q.x, q.y); }      /* (where it is now: the message can be older than what a program did) */
         ClientToScreen(w, &q);
         if(q.x == Seen.x && q.y == Seen.y && !Sent.on) return 0;
         Seen = q; Mouse(w, l, p, 0); return 0;
     }
-    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN: SetCapture(w); Mouse(w, l, p, 0); return m == WM_XBUTTONDOWN;
-    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP: if(!(p & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2))) ReleaseCapture(); Mouse(w, l, p, 0); return m == WM_XBUTTONUP;
+    case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+        BothOn = false;
+        if(Free) {                                              /* the pointer goes to where the program has the mouse: the click is no move */
+            int x, y, pw, ph; SetFree(w, false); Took(w); WinMouseIs(&x, &y, &pw, &ph); PutAt(w, x, y, pw, ph); l = MAKELPARAM(Sent.x, Sent.y);
+        }
+        SetCapture(w); Mouse(w, l, p, 0); return m == WM_XBUTTONDOWN;
+    case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: case WM_XBUTTONUP: if(!(p & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2))) ReleaseCapture(); if(!Free) Mouse(w, l, p, 0); return m == WM_XBUTTONUP;
     case WM_MOUSEWHEEL: {
         static int rest; POINT q = {GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         ScreenToClient(w, &q); rest += GET_WHEEL_DELTA_WPARAM(p);
-        if(rest / WHEEL_DELTA) Mouse(w, MAKELPARAM(q.x, q.y), GET_KEYSTATE_WPARAM(p), rest / WHEEL_DELTA);
+        if(rest / WHEEL_DELTA && !Free) Mouse(w, MAKELPARAM(q.x, q.y), GET_KEYSTATE_WPARAM(p), rest / WHEEL_DELTA);
         rest %= WHEEL_DELTA;
         return 0;
     }
@@ -593,25 +650,27 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         if(LOWORD(l) == HTCLIENT) { SetCursor(Arrow() ? LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) : NULL); return TRUE; }
         break;
     case WM_POINTER: { POINT q; GetCursorPos(&q); if(WindowFromPoint(q) == w) SetCursor(Arrow() ? LoadCursorW(NULL, (LPCWSTR)IDC_ARROW) : NULL); return 0; }
-    case WM_TIMER: OsTitleTick(); if(Holds && GetTickCount64() - HeldAt > 1000) LetGo(w); if(FullScreen && !Idle && GetTickCount64() - Moved > 3000) { Idle = true; PostMessageW(w, WM_POINTER, 0, 0); } return 0;
-    case WM_POINTAT: {                                          /* a program moves the mouse */
-        RECT c; Rect r; POINT q;
-        Sets++;
-        if(!MayMove(w)) return 0;
-        GetClientRect(w, &c); GetCursorPos(&q); ScreenToClient(w, &q);
-        if(!PtInRect(&c, q)) return 0;
-        Place(c.right, c.bottom, &r);
-        Sent.fx = (LOWORD(l) + 0.5f) / LOWORD(p); Sent.fy = (HIWORD(l) + 0.5f) / HIWORD(p);
-        q.x = Sent.x = (int)(r.left + Sent.fx * (r.right - r.left)); q.y = Sent.y = (int)(r.top + Sent.fy * (r.bottom - r.top)); Sent.on = true;
-        PartX = PartY = 0; Seen.x = Seen.y = -1;
-        ClientToScreen(w, &q); SetCursorPos(q.x, q.y);
+    case WM_TIMER:
+        if(ResetAt && !OsResetWaits()) ResetAt = 0;
+        if(ResetAt && GetTickCount64() - ResetAt > 5000) {
+            ResetAt = 0;
+            if(MessageBoxA(w, "MMBasic does not answer. Close it?", "MMBasic", MB_OKCANCEL | MB_ICONWARNING) == IDOK) OsExit(0);
+        }
+        if(WinPasteTo) NotTaken(w);
+        if(Note && GetTickCount64() - NoteAt > 5000) NoteHide();
+        OsTitleTick();
+        if(Holds && GetTickCount64() - HeldAt > 1000) LetGo(w);
+        if(FullScreen && !Idle && GetTickCount64() - Moved > 3000) { Idle = true; PostMessageW(w, WM_POINTER, 0, 0); }
         return 0;
-    }
+    case WM_POINTAT:                                            /* a program moves the mouse */
+        Sets++;
+        if(MayMove(w) && !Free) PutAt(w, LOWORD(l), HIWORD(l), LOWORD(p), HIWORD(p));
+        return 0;
     case WM_POINTBY: {                                          /* or by so much */
         RECT c; Rect r; POINT q;
         int dx = GET_X_LPARAM(l), dy = GET_Y_LPARAM(l);
         ByX += dx; ByY += dy;
-        if(!MayMove(w)) return 0;
+        if(!MayMove(w) || Free) return 0;
         GetClientRect(w, &c); GetCursorPos(&q); ScreenToClient(w, &q);
         if(!PtInRect(&c, q)) return 0;
         Place(c.right, c.bottom, &r);
@@ -619,7 +678,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         q.x = lroundf(x); q.y = lroundf(y); PartX = x - q.x; PartY = y - q.y; Sent.on = false;
         ClientToScreen(w, &q); Seen = q; SetCursorPos(q.x, q.y);
         HeldAt = GetTickCount64();
-        if(!Held && ++Holds > 3) { Held = true; HoldIn(w); PostMessageW(w, WM_POINTER, 0, 0); }
+        if(!Held && ++Holds > 3) { Held = true; HoldIn(w); PostMessageW(w, WM_POINTER, 0, 0); Took(w); }
         return 0;
     }
     case WM_INPUT: OsPadInput((uint64_t)l); break;
@@ -649,6 +708,7 @@ static LRESULT CALLBACK Proc(HWND w, UINT m, WPARAM p, LPARAM l) {
         case M_PASTE: PasteText(); return 0;
         case M_SIZE: Sized = false; SetFull(0); ShowWindow(w, SW_RESTORE); SizeFor(NatW, NatH); PlaceKeep(); return 0;
         case M_STOP: { OsInput e; memset(&e, 0, sizeof(e)); e.kind = OSI_BREAK; Put(&e); return 0; }
+        case M_RESET: Reset(w); return 0;
         case M_FOLDER: { WCHAR d[MAX_PATH * 2]; MultiByteToWideChar(CP_UTF8, 0, OsHomeDir(), -1, d, MAX_PATH * 2); ShellExecuteW(w, L"open", d, NULL, NULL, SW_SHOWNORMAL); return 0; }
         case SC_KEYMENU: if(l != ' ') return 0; break;
         case SC_SCREENSAVE: case SC_MONITORPOWER: if(OsKeepAwake) return 0; break;
@@ -686,6 +746,7 @@ void OsWindowOpen(void) {                       /* in the first thread, before M
     AppendMenuW(s, MF_STRING, M_COPY, L"Copy picture\tCtrl+Shift+C");
     AppendMenuW(s, MF_STRING, M_PASTE, L"Paste text\tCtrl+V");
     AppendMenuW(s, MF_STRING, M_STOP, L"Stop the program");
+    AppendMenuW(s, MF_STRING, M_RESET, L"Reset MMBasic\tCtrl+Alt+R");
     AppendMenuW(s, MF_STRING, M_FOLDER, L"Open the A: folder");
     Wnd = w;
     PlaceAsKept();
