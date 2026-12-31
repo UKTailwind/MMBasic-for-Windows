@@ -2,6 +2,7 @@
    does all that is asked of SDL. The interrupt, a signal's handler, hands over each frame (OsFrameBegin, OsFrameEnd) and takes what was typed (OsInputGet); what
    it asks of the window it leaves for that thread, and wakes a helper that wakes SDL: a handler may call nothing of SDL's. */
 #include <SDL.h>
+#include <SDL_syswm.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -514,6 +515,13 @@ static void KeyEvent(const SDL_KeyboardEvent *k) {
     else if(on) BothOn = (Mods & 0x11) && (Mods & 0x44) && !(Mods & 0xAA) && !Down[0];
     else if(BothOn) { BothOn = 0; SetFree(1); }
 }
+static void OddKey(const XKeyEvent *k) {        /* an on-screen keyboard's: X's own event, as SDL knows only the real keys (os_keys.c) */
+    static uint8_t was[256]; int mods, u;
+    if((k->type != KeyPress && k->type != KeyRelease) || k->keycode > 255) return;
+    if(OsOptionText("testkeys")) OsLog("odd key %d %u state %X", k->type == KeyPress, k->keycode, k->state);
+    if(k->type == KeyPress) { if((u = KeysOddKey(k->keycode, k->state, &mods)) != 0) { was[k->keycode] = u; Mods = mods; Key(u, 1); } }
+    else if((u = was[k->keycode]) != 0) { was[k->keycode] = 0; Key(u, 0); Mods = 0; Report(); }
+}
 static void WindowEvent(const SDL_WindowEvent *e) {
     switch(e->event) {
     case SDL_WINDOWEVENT_EXPOSED: Redraw = 1; if(!Bordered) { Borders(); if(Bordered && !Sized && !FullScreen) SizeFor(NatW, NatH); } break;
@@ -530,7 +538,8 @@ static void WindowEvent(const SDL_WindowEvent *e) {
 static void Event(const SDL_Event *e) {
     static const uint8_t bit[] = {0, 1, 4, 2, 8, 16};       /* SDL: left, middle, right, two more */
     switch(e->type) {
-    case SDL_KEYDOWN: case SDL_KEYUP: KeyEvent(&e->key); break;
+    case SDL_SYSWMEVENT: if(KeysOdd && e->syswm.msg->subsystem == SDL_SYSWM_X11) OddKey(&e->syswm.msg->msg.x11.event.xkey); break;
+    case SDL_KEYDOWN: case SDL_KEYUP: if(!KeysOdd) KeyEvent(&e->key); break;
     case SDL_KEYMAPCHANGED: KeysMake(); break;
     case SDL_WINDOWEVENT: WindowEvent(&e->window); break;
     case SDL_MOUSEMOTION:
@@ -592,10 +601,11 @@ void OsWindowOpen(void) {                       /* in the first thread, before M
     int x, y, w = 800, ht = 600, kept; uint32_t n;
     for(unsigned i = 0; i < sizeof(h) / sizeof(h[0]); i++) SDL_SetHint(h[i][0], h[i][1]);
     setenv("SDL_VIDEO_X11_WMCLASS", "MMBasic", 0); setenv("SDL_VIDEO_WAYLAND_WMCLASS", "MMBasic", 0);
+    if(getenv("DISPLAY") && !getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEODRIVER, "x11,wayland");      /* (a Wayland window cannot say where it wants to be, so a larger MODE would go off the screen) */
     if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) { OsLog("no window: %s", SDL_GetError()); return; }
     const char *drv = SDL_GetCurrentVideoDriver(); OsLog("the window is by SDL %d.%d.%d, %s", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL, drv);
     Bare = !strcasecmp(drv, "kmsdrm") || !strcasecmp(drv, "rpi");
-    AskEvent = SDL_RegisterEvents(1); OsXOpen();
+    SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE); AskEvent = SDL_RegisterEvents(1); OsXOpen();
     if((kept = PlaceAsKept(&x, &y, &w, &ht)) == 4 && w > 100 && ht > 100) Sized = 1; else w = 800, ht = 600;
     SDL_Window *win = SDL_CreateWindow("MMBasic", kept ? x - w / 2 : SDL_WINDOWPOS_CENTERED, kept ? y - ht / 2 : SDL_WINDOWPOS_CENTERED, w, ht, SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | (Bare ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if(!win) { OsLog("no window: %s", SDL_GetError()); SDL_QuitSubSystem(SDL_INIT_VIDEO); return; }

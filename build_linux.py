@@ -179,6 +179,6 @@ def link(objs):
         print("%d undefined" % len(u)); print("\n".join("%-34s %s" % (k, " ".join(sorted(v))[:90]) for k, v in sorted(u.items())))
         print("\n".join(l for l in r.stderr.splitlines() if "undefined" not in l and "in function" not in l and "more undefined" not in l)[:3000])
         return 1
-    subprocess.run(["cp", exe, os.path.join(ROOT, "mmbasic")], check=True); print("mmbasic %d bytes" % os.path.getsize(exe)); return 0
+    subprocess.run(["cp", exe, os.path.join(ROOT, "mmbasic.new")], check=True); os.replace(os.path.join(ROOT, "mmbasic.new"), os.path.join(ROOT, "mmbasic")); print("mmbasic %d bytes" % os.path.getsize(exe)); return 0
 LIBS = sdl("--static-libs" if "MMB_SDL" in os.environ else "--libs") + ["-lm", "-lpthread", "-ldl"]
 if __name__ == "__main__": sys.exit(main())

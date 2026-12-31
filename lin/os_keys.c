@@ -12,13 +12,13 @@ static const uint8_t Code[0x35] = {30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 3
 static uint32_t Tab[2][4][0x65]; static volatile int Now = -1;          /* [which][Shift 1, AltGr 2][key]: X's number for what it gives */
 
 static struct {                                 /* libX11, as SDL has it loaded: a connection of our own */
-    void *lib, *dpy; void *(*open)(const char *); int (*close)(void *); unsigned long (*sym)(void *, uint8_t, int, int); int (*state)(void *, unsigned, uint8_t *);
+    void *lib, *dpy; void *(*open)(const char *); int (*close)(void *); unsigned long (*sym)(void *, uint8_t, int, int); int (*state)(void *, unsigned, uint8_t *); int (*look)(void *, uint8_t, unsigned, unsigned *, unsigned long *);
 } X; static int Group;
 static int XGroup(void) { uint8_t s[64] = {0}; return X.dpy && !X.state(X.dpy, 0x100, s) ? s[0] : 0; }
 static int XThere(void) {
     const char *d = SDL_GetCurrentVideoDriver();
     if(!d || strcmp(d, "x11")) return 0;
-    if(!X.lib && (X.lib = dlopen("libX11.so.6", RTLD_NOW)) != NULL) { X.open = dlsym(X.lib, "XOpenDisplay"); X.close = dlsym(X.lib, "XCloseDisplay"); X.sym = dlsym(X.lib, "XkbKeycodeToKeysym"); X.state = dlsym(X.lib, "XkbGetState"); }
+    if(!X.lib && (X.lib = dlopen("libX11.so.6", RTLD_NOW)) != NULL) { X.open = dlsym(X.lib, "XOpenDisplay"); X.close = dlsym(X.lib, "XCloseDisplay"); X.sym = dlsym(X.lib, "XkbKeycodeToKeysym"); X.look = dlsym(X.lib, "XkbLookupKeySym"); X.state = dlsym(X.lib, "XkbGetState"); }
     if(!X.lib || !X.open || !X.close || !X.sym || !X.state) return 0;
     if(X.dpy) X.close(X.dpy);                   /* (a new one has the new layout) */
     return (X.dpy = X.open(NULL)) != NULL;
@@ -41,9 +41,25 @@ static uint32_t SymOf(int code, int group, int level) {
     if(X.dpy) return X.sym(X.dpy, code + 8, group, level);
     return K.map && K.syms(K.map, code + 8, group, level, &s) > 0 ? s[0] : 0;
 }
+/* An on-screen keyboard, or a program that types, numbers its keys as it likes, and the desktop then has its list in place of the real one: a character may be where Esc was.
+   What such a key gives is looked up in the real keyboard's table: that key is pressed in its place, with what it needs of Shift, AltGr and Ctrl (USB's bits) */
+int KeysOdd;
+int KeysOddKey(unsigned code, unsigned state, int *mods) {      /* its number for USB, 0: the real keyboard has none like it */
+    static const struct { uint16_t sym; uint8_t usage; } other[] = {{0xFF0D, 0x28}, {0xFF1B, 0x29}, {0xFF08, 0x2A}, {0xFF09, 0x2B}, {' ', 0x2C}, {0xFF63, 0x49}, {0xFF50, 0x4A}, {0xFF55, 0x4B}, {0xFFFF, 0x4C},
+        {0xFF57, 0x4D}, {0xFF56, 0x4E}, {0xFF53, 0x4F}, {0xFF51, 0x50}, {0xFF54, 0x51}, {0xFF52, 0x52}};
+    unsigned long sym = 0; unsigned used;
+    *mods = (state & 4 ? 0x01 : 0) | (state & 8 ? 0x04 : 0);
+    if(!X.dpy || !X.look(X.dpy, code, state, &used, &sym) || !sym) return 0;
+    if(sym >= 0xFFBE && sym <= 0xFFC9) return *mods |= state & 1 ? 0x02 : 0, 0x3A + sym - 0xFFBE;
+    for(unsigned i = 0; i < sizeof(other) / sizeof(other[0]); i++) if(other[i].sym == sym) return *mods |= state & 1 ? 0x02 : 0, other[i].usage;
+    for(int l = 0; l < 4; l++) for(int u = 4; u <= 0x64; u++) if(Tab[Now][l][u] == sym) return *mods |= (l & 1 ? 0x02 : 0) | (l & 2 ? 0x40 : 0), u;
+    return 0;
+}
 void KeysMake(void) {
     int t = Now == 0; char all[60]; int n = 0;
-    if(!XThere() && !KThere()) { OsLog("the keyboard's layout is not known: OPTION USBKEYBOARD's is used"); return; }
+    KeysOdd = XThere() && X.look && Now >= 0 && (X.sym(X.dpy, 9, 0, 0) != 0xFF1B || X.sym(X.dpy, 36, 0, 0) != 0xFF0D);
+    if(KeysOdd) { OsLog("the keys are an on-screen keyboard's"); return; }
+    if(!X.dpy && !KThere()) { OsLog("the keyboard's layout is not known: OPTION USBKEYBOARD's is used"); return; }
     Group = XGroup(); memset(Tab[t], 0, sizeof(Tab[t]));
     for(int u = 4; u <= 0x64; u = u == 0x38 ? 0x64 : u + 1) {
         int c = u == 0x64 ? 86 : Code[u - 4]; uint32_t *p[4]; for(int l = 0; l < 4; l++) p[l] = &Tab[t][l][u];
