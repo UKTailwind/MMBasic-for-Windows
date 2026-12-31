@@ -22,7 +22,7 @@ def shard(k, only, tiers):
     import serial, mmct
     port = 2500 + k; home = os.path.join(TMP, "ct%d" % k)
     shutil.rmtree(home, ignore_errors=True); os.makedirs(home)
-    if "nn" in only: sys.path.insert(0, HERE); import nnfiles; nnfiles.main(os.path.join(home, "nn"))
+    if "nn" in only: sys.path.insert(0, HERE); nn = os.path.join(home, "nn"); made = os.path.join(HERE, "native-linux", "nn"); (shutil.copytree(made, nn) if os.path.isdir(made) else __import__("nnfiles").main(nn))
     log = os.path.join(TMP, "ct%d.log" % k)
     if os.path.exists(log): os.remove(log)
     p = tie(subprocess.Popen([EXE, "-mute", "-port", str(port), "-console", "-home", home, "-log", log] + opt("--args", "").split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))

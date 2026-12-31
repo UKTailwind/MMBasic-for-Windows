@@ -439,7 +439,7 @@ static void Fault(int sig, siginfo_t *si, void *v) {
     n += sprintf(m + n, "%s\n", isr ? " (interrupt)" : "");
     { unsigned long long r[32]; int k = Registers(c, r); for(int i = 0; i < k; i++) n += sprintf(m + n, " %s %llx", RegisterName(i), r[i]); }
     n += sprintf(m + n, "\n calls:");
-    CrashAt[0] = (uint32_t)PC(c); CrashAt[1] = 0; CrashAt[2] = access ? (uint32_t)at : 0xFFFFFFFFu;
+    CrashAt[0] = (uint32_t)PC(c); CrashAt[1] = 0; CrashAt[2] = access && !full ? (uint32_t)at : 0xFFFFFFFFu;
     uint64_t sp = SP(c) & ~7ull, w;
     for(int i = 0, k = 0; i < 1500 && k < 24 && Peek(sp + i * 8, &w, 8); i++) {   /* what on the stack looks like a return address */
         if((IsCode(w) || (w > CMM2WIN_BASE_MOD && w < CMM2WIN_END)) && IsReturn(w)) {

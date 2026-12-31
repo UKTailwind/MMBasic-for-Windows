@@ -2,8 +2,8 @@
 """threadend.py [exe]: the last thread ends while the main program is in each kind of wait (FAULTS.md 3). Muted. About 8 s."""
 import os, re, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
-from conport import Con
-EXE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "MMBasic.exe"); HOME = tempfile.mkdtemp(prefix="mmb4w-tend"); bad = 0
+from conport import Con; from job import EXENAME, WSL, wsl, drive
+EXE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", EXENAME); HOME = tempfile.mkdtemp(prefix="mmb4w-tend"); bad = 0
 WAITS = [("PAUSE", "Pause 20"), ("THREAD WAIT", "Thread Wait 1"), ("PAGE COPY ,B", "Page Copy 0 To 0,B"), ("FRAMEBUFFER WAIT", "Framebuffer Wait"),
          ("SYNC", "Sync 30,M : Sync"), ("INPUT", 'Input "?",a$')]
 for k, (name, wait) in enumerate(WAITS):

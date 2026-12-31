@@ -6,15 +6,15 @@ folder and a console port of its own, all at once (net:tftp and net:client one a
 send files by TFTP: here the port is the exe's console port and a file is written into the home folder. What needs a board's pins or DAC is counted apart."""
 import os, re, shutil, subprocess, sys, time, types
 sys.dont_write_bytecode = True
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie, EXENAME, WSL, wsl, drive
 CMM2 = os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); 
-if not os.path.isdir(CMM2 + "/build/rc9_cases"): CMM2 = "D:/Dropbox/VSCode-STM32/CMM2V1.5"       # (a copy of this project elsewhere; the scripts name this folder too)
+if not os.path.isdir(CMM2 + "/build/rc9_cases"): CMM2 = drive("D:/Dropbox/VSCode-STM32/CMM2V1.5")       # (a copy of this project elsewhere; the scripts name this folder too)
 CASES = os.path.join(CMM2, "build", "rc9_cases"); TMP = os.path.join(os.environ["TEMP"], "mmb4w")
 a = sys.argv[1:]
 def opt(n, d):
     if n not in a: return d
     i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
-EXE = opt("-x", os.path.join(ROOT, "MMBasic.exe")); PORT = int(opt("-p", "2700")); one = opt("--one", None)
+EXE = opt("-x", os.path.join(ROOT, EXENAME)); PORT = int(opt("-p", "2700")); one = opt("--one", None)
 SETS = ["core", "gfx", "dev", "thr", "cont", "rev", "xm"]; NET = ["net:" + x for x in ("opt", "net", "net2", "tel", "tftp", "web", "leave", "client")]
 
 if one:
@@ -22,7 +22,7 @@ if one:
     home = os.path.join(TMP, "case%d" % PORT); shutil.rmtree(home, ignore_errors=True); os.makedirs(home); log = home + ".log"
     if os.path.exists(log): os.remove(log)
     tts = os.path.join(os.path.expanduser("~"), "Documents", "MMBasic", "tts")
-    for t in (tts, "D:/Users/peter/Documents/MMBasic/tts"):
+    for t in (tts, drive("D:/Users/peter/Documents/MMBasic/tts")):
         if one == "dev" and os.path.isdir(t): shutil.copytree(t, home + "/tts"); break
     p = tie(subprocess.Popen([EXE, "-mute", "-local", "-port", str(PORT), "-console", "-home", home, "-log", log], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     def port(name, baud, timeout=.05):
@@ -50,7 +50,7 @@ if one:
         if time.time() > end: print("WRONG: %s did not come" % want, repr(r)[-200:]); break
     f = {"core": "rc", "gfx": "rc", "dev": "rc", "thr": "rc"}.get(one, "t_net" if one.startswith("net:") else "t_" + one)
     sys.argv = [f] + (["WIN", "127.0.0.1", CASES + "/t_%s.py" % one, "off"] if f == "rc" else ["WIN", "127.0.0.1", one[4:]] if f == "t_net" else ["WIN"] if one == "xm" else ["WIN", "127.0.0.1", "off"])
-    try: exec(compile(open(os.path.join(CASES, f + ".py"), encoding="utf-8").read(), f, "exec"), {"__name__": "__main__", "__file__": f})
+    try: exec(compile(open(os.path.join(CASES, f + ".py"), encoding="utf-8").read().replace("pack('hh'", "pack('hh'" if os.name == "nt" else "pack('ii'"), f, "exec"), {"__name__": "__main__", "__file__": f})
     except SystemExit as e: print("ended:", e)
     except Exception as e: import traceback; print("WRONG: the script itself stopped"); traceback.print_exc(file=sys.stdout)
     L = open(log, errors="replace").read()
@@ -62,7 +62,7 @@ v = "-v" in a; a = [x for x in a if x != "-v"] or SETS + NET; bad = 0
 def go(x, n): return subprocess.Popen([sys.executable, os.path.abspath(__file__), "-x", EXE, "-p", str(PORT + n), "--one", x], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
 def show(x, t, o, secs):
     global bad
-    B = r"^WRONG (.*(?:\n +wanted:.*\n +got .*)?Not available on Windows.*)$"; board = len(re.findall(B, o, re.M)); o = re.sub(B, "a board's: \\1", o, flags=re.M)
+    B = r"^WRONG (.*(?:\n +wanted:.*\n +got .*)?Not available on (?:Windows|Linux).*)$"; board = len(re.findall(B, o, re.M)); o = re.sub(B, "a board's: \\1", o, flags=re.M)
     if not re.search(r"\d+ run|\bok\b|\bright\b", o): o += "\nWRONG: it says nothing of a check"
     w = len(re.findall(r"^.*\bWRONG\b", o, re.M)); bad += w; print("==== %-10s %d wrong%s, %.0f s" % (x, w, ", %d need a board's pins or DAC" % board if board else "", secs)); print("\n".join("   " + l[:700] for l in o.split("\n") if l.strip() and (v or w or "wrong" in l)), flush=True)
 import threading

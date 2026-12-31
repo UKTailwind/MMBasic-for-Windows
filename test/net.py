@@ -3,7 +3,7 @@
 the web server, a large file from it, UDP, MQTT, the telnet console and the TFTP server.    net.py [-v]"""
 import os, re, shutil, socket, subprocess, sys, time, urllib.request
 sys.dont_write_bytecode = True
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); from conport import Con
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); from conport import Con; from job import EXENAME, WSL, wsl, drive
 W = os.path.join(os.path.dirname(ROOT), "CMM2V1.5", "tests", "wifi"); TMP = os.path.join(os.environ["TEMP"], "mmb4w"); H = os.path.join(TMP, "nethome2")
 shutil.rmtree(H, ignore_errors=True); os.makedirs(H + "/wifi")
 for f in ("webserver", "udptest", "mqtttest"): shutil.copy(os.path.join(W, f + ".bas"), H)
@@ -11,7 +11,7 @@ big = bytes(os.urandom(3000000)); open(H + "/big.bin", "wb").write(big)
 open(H + "/bigsrv.bas", "w").write('Dim b%(512)\nWEB TCP INTERRUPT r\nPrint "ready"\nDo:Loop Until Inkey$<>""\nEnd\nSub r\nLocal a\nFor a=1 To MM.Info(MAX CONNECTIONS)\nWEB TCP READ a,b%()\nIf LLen(b%()) Then WEB TRANSMIT FILE a,"A:/big.bin","application/octet-stream"\nNext\nEnd Sub\n')
 log = os.path.join(TMP, "mmbasic.log")
 if os.path.exists(log): os.remove(log)
-c = Con(port=2490, exe=os.path.join(ROOT, "MMBasic.exe"), home=H, args=["-mute", "-local"]); bad = 0
+c = Con(port=2490, exe=os.path.join(ROOT, EXENAME), home=H, args=["-mute", "-local"]); bad = 0
 def do(l, t=8, end=b"> "):
     c.s.sendall((l + "\r").encode()); return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", c.read(t)).replace("\r\n", "|")
 def check(what, ok, more=""):

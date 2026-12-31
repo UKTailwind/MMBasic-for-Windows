@@ -2,7 +2,7 @@
 """limits.py: a program has a CMM2 G3's limits, and with OPTION MEMORY LARGE the PC's. Each of these programs needs more than a CMM2 has: refused by the first, right by the second."""
 import os, re, shutil, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
-from conport import Con
+from conport import Con; from job import EXENAME, WSL, wsl, drive
 HOME = tempfile.mkdtemp(prefix="mmb4w-limits"); bad = 0
 def prog(name, text):
     with open(os.path.join(HOME, name), "w", newline="\r\n") as f: f.write(text)
@@ -20,7 +20,7 @@ P = {
 }
 def run(args, large):
     global bad
-    c = Con(port=2496, exe=os.path.join(HERE, "..", "MMBasic.exe"), home=HOME, args=["-mute", "-local"] + args); c.read(3)
+    c = Con(port=2496, exe=os.path.join(HERE, "..", EXENAME), home=HOME, args=["-mute", "-local"] + args); c.read(3)
     for n, (t, want) in P.items():
         f = n.replace(" ", "") + ".bas"; prog(f, t); t0 = time.time(); c.s.sendall(('RUN "%s"\r' % f).encode()); r = c.read(60)[-400:]; dt = time.time() - t0
         r = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", r); m = re.search(r"R +(-?\d+)", r); e = re.search(r"(Error[^\r\n]*|[^\r\n]*(?:emory|many)[^\r\n]*)", r)

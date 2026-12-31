@@ -3,7 +3,9 @@
 program for the outputs, TinyMaix's pictures)."""
 import os, shutil, subprocess, sys
 from PIL import Image
-NN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CMM2V1.5", "apps", "nn")); EX = os.path.join(NN, "TinyMaix", "examples")
+NN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "CMM2V1.5", "apps", "nn"))
+if not os.path.isdir(NN): NN = "D:/Dropbox/VSCode-STM32/CMM2V1.5/apps/nn"        # (a copy of this project elsewhere)
+EX = os.path.join(NN, "TinyMaix", "examples")
 def main(out):
     M, P = os.path.join(out, "models"), os.path.join(out, "pics"); shutil.copytree(os.path.join(NN, "out", "models"), M, dirs_exist_ok=True); os.makedirs(P, exist_ok=True)
     w = lambda p: "/mnt/" + os.path.abspath(p)[0].lower() + os.path.abspath(p)[2:].replace("\\", "/"); tm = w(os.path.join(NN, "out", "tm"))

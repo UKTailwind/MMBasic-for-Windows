@@ -4,13 +4,13 @@ BASIC program compares what they find with what MMBasic says. All the tables' en
 threads, BASIC called from a CSUB, a drawing function replaced; every way to go wrong gives a BASIC error and the prompt; and nothing is written into flash.bin."""
 import hashlib, os, re, shutil, struct, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); sys.dont_write_bytecode = True
-from conport import Con
+from conport import Con; from job import EXENAME, WSL, wsl, drive
 a = sys.argv[1:]
 def opt(n, d):
     if n not in a: return d
     i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
-EXE = opt("-x", os.path.join(ROOT, "MMBasic.exe")); PORT = int(opt("-p", "2499")); bad = 0; right = 0
-TMP = tempfile.mkdtemp(prefix="mmb4w-csub"); wsl = lambda p: "/mnt/" + os.path.abspath(p)[0].lower() + os.path.abspath(p)[2:].replace("\\", "/")
+EXE = opt("-x", os.path.join(ROOT, EXENAME)); PORT = int(opt("-p", "2499")); bad = 0; right = 0
+TMP = tempfile.mkdtemp(prefix="mmb4w-csub"); 
 
 # ---- the CSUBs: the whole of the code in each record, and where in it the routine starts
 SH = """cd "%s"; T="%s"
@@ -21,7 +21,7 @@ for k in m7 m0; do arm-none-eabi-objcopy -O binary /tmp/csub_$k.elf $T/$k.bin; a
 """ % (wsl(HERE), wsl(TMP))
 open(os.path.join(TMP, "link.ld"), "w", newline="\n").write("SECTIONS { . = 0; .text : { *(.text*) *(.rodata*) } .data : { *(.data*) } ASSERT(SIZEOF(.data) == 0, \"a CSUB has no variables\") /DISCARD/ : { *(.ARM.*) *(.comment) *(.bss*) } }\n")
 open(os.path.join(TMP, "go.sh"), "w", newline="\n").write(SH)
-r = subprocess.run(["wsl.exe", "-d", "Ubuntu", "--", "bash", wsl(TMP) + "/go.sh"], capture_output=True, text=True)
+r = subprocess.run(WSL + ["bash", wsl(TMP) + "/go.sh"], capture_output=True, text=True)
 if r.returncode: sys.exit(r.stdout + r.stderr)
 code, sym = {}, {}
 for k in ("m7", "m0"):

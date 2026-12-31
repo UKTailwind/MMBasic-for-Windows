@@ -2,8 +2,8 @@
 """wcmd.py: the words that only MMBasic for Windows has (win/wincmd.c), and that a program may still use them as its own names. About 15 s."""
 import math, os, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
-from conport import Con
-EXE = os.path.join(HERE, "..", "MMBasic.exe"); HOME = tempfile.mkdtemp(prefix="mmb4w-wcmd"); bad = 0
+from conport import Con; from job import EXENAME, WSL, wsl, drive
+EXE = os.path.join(HERE, "..", EXENAME); HOME = tempfile.mkdtemp(prefix="mmb4w-wcmd"); bad = 0
 def check(n, ok, what=""):
     global bad; bad += not ok; print("%-34s %s" % (n, "ok" if ok else "WRONG " + str(what)[-900:]))
 def prog(name, text):
@@ -69,8 +69,27 @@ n = MM.INFO(FAST TIME)
 Pause 5
 Print MM.INFO(FAST TIME) > n
 ''')
+if os.name != "nt":
+    r = run(c, "sys.bas", '''Dim string a$, i$
+Dim integer b%(500), n
+System "echo one ; echo two", a$
+Print Len(a$); Asc(Mid$(a$,4,1)); Asc(Mid$(a$,5,1))
+System "for i in $(seq 300); do echo line $i; done", b%()
+Print LLen(b%()); " "; LGetStr$(b%(), LLen(b%()) - 9, 10)
+System "echo shown"
+System "pwd", a$
+Print LCase$(Right$(a$, 3))
+System "echo x > made.txt &"
+Pause 700
+Print MM.INFO(EXISTS FILE "made.txt")
+Print MM.INFO$(ENVVAR "TEMP"); "["; MM.INFO$(ENVVAR "NO_SUCH_NAME"); "]"
+n = MM.INFO(FAST TIME)
+Pause 5
+Print MM.INFO(FAST TIME) > n
+''')
 want = "\n\r".join("line %d" % i for i in range(1, 301))
-check("SYSTEM", r == " 9 10 13\n %d %s\nshown\n%s\n 1\nWindows_NT[]\n 1" % (len(want), want[-10:], HOME[-3:].lower()), repr(r))
+if os.name != "nt": check("SYSTEM", re.fullmatch(r" 8 10 13\n 2890 \n\rline 300\nshown\n%s\n 1\n/tmp\[\]\n 1" % re.escape(HOME[-3:].lower()), r.replace("  ", " ")), repr(r))
+else: check("SYSTEM", r == " 9 10 13\n %d %s\nshown\n%s\n 1\nWindows_NT[]\n 1" % (len(want), want[-10:], HOME[-3:].lower()), repr(r))
 r = run(c, "tcp.bas", '''Dim string s$
 On Error Skip : TCP SEND "x"
 Print MM.ERRMSG$
@@ -172,7 +191,7 @@ os.makedirs(os.path.join(HOME, "work", "deep"), exist_ok=True)
 r = plain(c.cmd('OPTION DEFAULT PATH "work/deep"') + c.cmd('PRINT CWD$; MM.INFO(DEFAULT PATH); MM.INFO(OPTION DEFAULT PATH)') + c.cmd('CHDIR "A:/"') + c.cmd('CHDIR DEFAULT') + c.cmd('PRINT CWD$')
     + c.cmd('OPTION SEARCH PATH "/work/"') + c.cmd('CHDIR SEARCH') + c.cmd('PRINT CWD$') + c.cmd('OPTION DEFAULT PATH "nowhere"') + c.cmd('OPTION LIST') + c.cmd('PRINT MM.INFO(WIDTH); MM.INFO(FONTCOUNT); " "; MM.INFO$(PLATFORM)')
     + c.cmd('OPTION DEFAULT FONT 7') + c.cmd('PRINT MM.INFO(FONTWIDTH)'))
-check("DEFAULT PATH, DEFAULT FONT", "A:/work/deepA:/work/deepA:/work/deep" in r and "\nA:/work/deep\r" in r and "\nA:/work\r" in r and 'DEFAULT PATH "A:/work/deep"' in r and " 100 224 MMBasic for Windows" in r and "\n 6\r" in r, r)
+check("DEFAULT PATH, DEFAULT FONT", "A:/work/deepA:/work/deepA:/work/deep" in r and "\nA:/work/deep\r" in r and "\nA:/work\r" in r and 'DEFAULT PATH "A:/work/deep"' in r and re.search(" 100 224 MMBasic for (Windows|Linux)", r) and "\n 6\r" in r, r)
 c.send("OPTION DEFAULT MODE 21\r"); time.sleep(2); c.s.close(); c.s = socket.create_connection(("127.0.0.1", 2497), 3); c.s.settimeout(.05); c.send("\r"); c.read(2)
 r = c.cmd("PRINT MM.HRES; MM.VRES"); r2 = c.cmd("OPTION LIST"); check("OPTION DEFAULT MODE 21", "1920 1000" in r and "Default mode 21" in r2 and "1920x1000" in r2, r + r2)
 c.send("QUIT\r"); time.sleep(1); check("QUIT", c.p.poll() == 0, c.p.poll()); c.close()

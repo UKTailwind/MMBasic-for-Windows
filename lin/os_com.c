@@ -32,10 +32,15 @@ volatile int OsComNews;                         /* something has come, or gone, 
 #define BARRIER() __atomic_thread_fence(__ATOMIC_SEQ_CST)
 static const struct { const char *name; int from, n; } Rule[] = {{"ttyUSB", 1, 20}, {"ttyACM", 21, 20}, {"ttyS", 41, 20}, {"ttyAMA", 61, 20}, {"rfcomm", 81, 20}};
 
-static const char *TestPort(int n) {            /* -compipe n=/dev/pts/5: a port that is something else, for tests */
-    const char *p = OsOptionText("compipe");
-    if(!p || atoi(p) != n || !(p = strchr(p, '='))) return NULL;
-    return p + 1;
+static const char *TestPort(int n) {            /* -compipe n=/dev/pts/5,m=/dev/pts/6: ports that are something else, for tests */
+    static char name[OSCOMS + 1][64];
+    const char *p = OsOptionText("compipe"), *e;
+    for(; p && *p; p = *e ? e + 1 : e) {
+        e = p + strcspn(p, ",");
+        const char *q = strchr(p, '=');
+        if(n >= 0 && n <= OSCOMS && atoi(p) == n && q && q < e) { snprintf(name[n], sizeof(name[n]), "%.*s", (int)(e - q - 1), q + 1); return name[n]; }
+    }
+    return NULL;
 }
 static int Name(int n, char *dev) {             /* its name in /dev, or 0: no such number */
     for(unsigned i = 0; i < sizeof(Rule) / sizeof(Rule[0]); i++) if(n >= Rule[i].from && n < Rule[i].from + Rule[i].n) return sprintf(dev, "%s%d", Rule[i].name, n - Rule[i].from);

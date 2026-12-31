@@ -12,4 +12,6 @@ if [ "$1" = sync ]; then
   wait; mkdir -p $T/mmbasic-conformance/results; exit
 fi
 rsync -rt --exclude=__pycache__ --exclude=/test/native --exclude=/tools/shot.py test tools $T/src/; [ -d apps-linux ] && rsync -rt apps-linux $T/src/
-f=$1; shift; cd $T/src && exec python3 test/$f "$@"
+f=$1; shift; cd $T/src || exit
+case $f in net.py|cases.py|telnet2.py) exec unshare -rn bash -c 'ip link set lo up; exec python3 test/"$@"' x $f "$@";; esac     # (a network of its own, where the ports below 1024 are free to use: telnet's and TFTP's)
+exec python3 test/$f "$@"

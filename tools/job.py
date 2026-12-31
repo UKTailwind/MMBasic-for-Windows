@@ -16,3 +16,7 @@ else:
         if p.poll() is None: p.kill()
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
     def tie(p): atexit.register(end, p); return p
+WSL = ["wsl.exe", "-d", "Ubuntu", "--"] if os.name == "nt" else []       # before a command of Linux's
+def wsl(p):                                     # a path as Linux has it
+    p = os.path.abspath(p); return "/mnt/" + p[0].lower() + p[2:].replace("\\", "/") if os.name == "nt" else p
+def drive(p): return "/mnt/d" + p[2:] if os.name != "nt" and p[:2] == "D:" else p       # (this PC's own, in WSL)

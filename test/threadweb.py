@@ -3,7 +3,7 @@
 (the CMM2's e50d7f7). Its server is its own, on this PC. About 5 s."""
 import sys,os,time,re,socket,threading
 T=os.path.join(os.environ["TEMP"],"mmb4w"); ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,ROOT+"/tools"); sys.dont_write_bytecode=True
-import shot
+import shot; from job import EXENAME
 s=socket.socket(); s.bind(("127.0.0.1",2788)); s.listen(5)
 def one(c):
     try:
@@ -36,7 +36,7 @@ Print "thread "; LGetStr$(c(),1,LLen(c()))
 d = 1
 End Sub
 ''')
-exe=sys.argv[1] if len(sys.argv)>1 else ROOT+"/MMBasic.exe"
+exe=sys.argv[1] if len(sys.argv)>1 else ROOT+"/"+EXENAME
 r=shot.Run(exe=exe,home=H,port=int(sys.argv[2]) if len(sys.argv)>2 else 2787,args=["-local"]); time.sleep(.8); r.read(.2); r.send('RUN "w.bas"'); o=""; e=time.time()+14; time.sleep(.3)
 while time.time()<e and not re.search(r"\n> ?$",re.sub(r"\x1b\[[0-9;?]*[A-Za-z]","",o)): o+=r.read(.3)
 o=re.sub(r"\x1b\[[0-9;?]*[A-Za-z]","",o).replace("\r","").strip(); print(o); r.close(); bad=[x for x in ("main answer after 600 ms  1","thread answer","thread done  1") if x not in o]; print(len(bad),"wrong"); sys.exit(len(bad)>0)

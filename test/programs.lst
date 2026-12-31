@@ -1,6 +1,6 @@
 # name | what is copied (DOC/ is Documents/MMBasic) | its folder on A: | the program | lines before it | then: ~keys %seconds !until the prompt @picture $line
 # Expected, 31 December 2026: pop's data files are not in the repo; pwm, step*, portgp, ioserial, tmc need pins; ttfgui needs
-# OPTION GUI CONTROLS; lpt_test's "no printer.app" cannot be, as it is in the exe; ttftest's "memory given back" is 64-bit; ttftest2 ends with 1 / 0
+# OPTION GUI CONTROLS; petrobot's music is not in the repo; lpt_test's "no printer.app" cannot be, as it is in the exe; ttftest's "memory given back" is 64-bit; ttftest2 ends with 1 / 0
 chuckie|games/chuckie|c|chuckie.bas||
 chuckieP|games/chuckie/original|c|chuckie.bas|OPTION PICOMITE HDMI|
 elite|games/elite|c|elite.bas||%8 @1 ~{ENTER} %3 @2 ~ %4 @3 ~n %3 @4
