@@ -1,18 +1,21 @@
 """A hidden screen for the Linux program's window: Xvfb, xdotool's keys and mouse, and pictures of it. As tools/shot.py on Windows.
     xshot.py [-s 1920x1080] [-a "-software ..."] [-o out.png] line ...    lines go over the console port; "~key" to xdotool (~ctrl+shift+c), "~'text" typed, "@name" a picture then, "%2.5" waits"""
-import os, re, shutil, struct, subprocess, sys, tempfile, time, zlib, threading
+import os, random, re, shutil, struct, subprocess, sys, tempfile, time, zlib, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import numpy as np
 from conport import Con; from job import tie
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.join(os.environ.get("TEMP", "/tmp"), "mmb4w"); os.makedirs(T, exist_ok=True)
 EXE = os.environ.get("MMEXE") or next((p for p in (ROOT + "/mmbasic", os.path.expanduser("~/mmb4l-build/mmbasic")) if os.path.exists(p)), ROOT + "/mmbasic")
 class Desk:
     """one hidden screen"""
-    one = threading.Lock()
+    one = threading.Lock(); num = random.randrange(100, 9000)
     def __init__(s, size="1920x1080"):
-        with Desk.one:                          # (two that start at the same moment may take the same number, and one ends)
+        for i in range(20):                     # (a number of its own: one that is closing takes the socket of the next with that number away)
+            with Desk.one: Desk.num += 1; k = Desk.num
             s.dir = tempfile.mkdtemp(prefix="xv", dir=T); r, w = os.pipe()
-            s.p = tie(subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", size + "x24", "-fbdir", s.dir, "-nolisten", "tcp", "+extension", "XTEST"], pass_fds=[w], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            s.p = tie(subprocess.Popen(["Xvfb", ":%d" % k, "-displayfd", str(w), "-screen", "0", size + "x24", "-fbdir", s.dir, "-nolisten", "tcp", "+extension", "XTEST"], pass_fds=[w], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
             os.close(w); n = os.read(r, 20).decode().strip(); s.d = ":" + n; os.close(r); s.env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "PULSE_SERVER", "XDG_RUNTIME_DIR")} | {"DISPLAY": s.d, "SDL_VIDEODRIVER": "x11", "SDL_AUDIODRIVER": os.environ.get("SDL_AUDIODRIVER", "dummy")}
+            if n: break
+            s.p.wait(); shutil.rmtree(s.dir, ignore_errors=True)
         if not n: raise RuntimeError("no hidden screen")
     def do(s, *a):
         try: return subprocess.run(["xdotool"] + [str(x) for x in a], env=s.env, capture_output=True, text=True, timeout=6).stdout

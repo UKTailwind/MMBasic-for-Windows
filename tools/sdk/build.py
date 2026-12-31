@@ -181,7 +181,7 @@ def finish():
 
 def linux_link(rsp, base):
     """An ELF program for a fixed place, its head at the entry address, its C library's routines named as any program's are: lin/os.c puts them in"""
-    elf = os.path.join(B, "app.elf"); s = subprocess.run(["ld", "--verbose"], capture_output=True, text=True, check=True).stdout.split("=" * 50)[1]
+    elf = os.path.join(B, "app.elf"); s = subprocess.run(["ld", "-z", "separate-code", "-z", "max-page-size=0x4000", "--verbose"], capture_output=True, text=True, check=True).stdout.split("=" * 50)[1]
     for old, new in (("  .data           :\n  {\n", "  .data           :\n  {\n    __data_start__ = .;\n"), ("  _edata = .;", "  __data_end__ = .; _edata = .;"), ("  __bss_start = .;", "  __bss_start = .; __bss_start__ = .;"), ("  _end = .;", "  __bss_end__ = .; _end = .;"), ("  .eh_frame_hdr   : { *(", "  .eh_frame_hdr   : { __eh_frame_hdr_start = .; *(")):
         if s.count(old) != 1: sys.exit("ld's script is not as this knows it: " + old)
         s = s.replace(old, new)

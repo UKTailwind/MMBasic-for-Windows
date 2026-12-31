@@ -170,8 +170,10 @@ void WinHwSettle(void) {                        /* what has been written and not
     if(DMA2D->CR & DMA2D_CR_START || (DMA2D->FGPFCCR | DMA2D->BGPFCCR) & DMA2D_FGPFCCR_START || DMA2D->IFCR) Dma2d();
     if(LTDC->TWCR != Twcr || RCC->PLL3DIVR != Divr) { Twcr = LTDC->TWCR; Divr = RCC->PLL3DIVR; Rate(); }
 }
+int WinHwUsed;
 uint32_t WinHw(uint32_t a) {
     uint32_t page = a & ~0x3FFu;
+    if(!WinInISR) WinHwUsed = 1;
     if(page == DWT_BASE) {
         if(DWT->CYCCNT != Cyc) CycOff = DWT->CYCCNT - CycAt;    /* (the program set it) */
         CycAt = WinCycles(); DWT->CYCCNT = Cyc = CycAt + CycOff;

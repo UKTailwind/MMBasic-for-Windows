@@ -14,6 +14,7 @@ void WinHwFill(OsFrame *f);
 void WinHwSettle(void);
 void WinHwDone(void);
 uint32_t WinHw(uint32_t address);
+extern int WinHwUsed;                           /* the program looked at a register since this was last cleared */
 int WinTimerIs(void *timer);
 uint32_t WinCycles(void), WinScanline(void);
 const cmm2win_services *WinHwServices(void);

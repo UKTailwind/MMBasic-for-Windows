@@ -1,8 +1,10 @@
 /* A program that waits asks the same few services again and again: is there a key, what is the time, where is the mouse. A CMM2 has nothing else to do meanwhile; here that
    takes a whole processor (a user of WordGrinder said so, December 2026), and warms a Raspberry Pi. So when these have been asked one straight after another for two
    milliseconds, with nothing new in the answers and less than half a microsecond of the program's own work between them, it rests till the next millisecond, again and again
-   until it does something else. What has an effect (a character, a file, a drawing) starts the wait again; a short wait for a moment in time is never made longer. Included by core/Src/Loader.c, whose table of services has these. */
+   until it does something else. What has an effect (a character, a file, a drawing) starts the wait again, and so does a look at
+   a register, which may be for where the display's beam is; a short wait for a moment in time is never made longer. Included by core/Src/Loader.c, whose table of services has these. */
 #include "os.h"
+#include "hw.h"
 static int64_t WaitOut, WaitGap, WaitFrom, WaitPass; static int WaitN;      /* the last answer's time, the gap allowed, when this wait began, the last tick's gap; the questions */
 static int WaitBroken(void) {
     int64_t n = OsCounter(), g = n - WaitOut;
@@ -11,7 +13,7 @@ static int WaitBroken(void) {
     WaitPass = n; return 0;                     /* (the millisecond's tick takes a few microseconds itself: one such gap now and then is no work) */
 }
 static int WaitLong(void) { return OsCounter() - WaitFrom > WaitGap * 4000; }
-static void WaitAsk(void) { if(!WinInISR && WaitBroken()) WaitN = 0; }
+static void WaitAsk(void) { if(!WinInISR && (WinHwUsed || WaitBroken())) WaitN = WinHwUsed = 0; }
 static void WaitAnswer(int nothing) {
     if(WinInISR) return;
     if(!nothing) WaitN = 0;
