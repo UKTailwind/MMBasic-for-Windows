@@ -3,9 +3,8 @@
 The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch v8-dev) on a Windows layer, as one stand-alone 64-bit exe.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit 5d9af6d (8.00.00RC8, 31 December 2026), with the corrections for OPTION PICOMITE that the CMM2 does not have yet: the
-branch in `../picomite-mode-fixes/picomite-gaps.bundle`. Until the CMM2 has merged them, `tools/import.py` must be given a clone of the CMM2 with that branch, or they are lost.
-Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 5d9af6d..`
+`core/` is the CMM2's source as of its commit 6f3c61f (31 December 2026: 8.00.00RC8 with the corrections for OPTION PICOMITE).
+Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 6f3c61f..`
 
 ## How it is put together
 

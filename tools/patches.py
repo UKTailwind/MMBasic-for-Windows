@@ -189,7 +189,7 @@ PATCHES = {
         # AUTOSAVE: text pasted goes in as from a terminal (WinPasteTo, win/input.c); it waited in a busy loop
         ("sub", "        while((c = MMInkey()) != 0x1a && c != F1 && c!=F2 && c!=F6 ){", "        while((WinPasteTo = 2, c = MMInkey()) != 0x1a && c != F1 && c!=F2 && c!=F6 ){"),
         ("sub", "        \tif (c == -1)\n        \t{\n", "        \tif (c == -1)\n        \t{\n        \t  WinRelax();\n"),
-        ("sub", "        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        *p = 0;", "        WinPasteTo = 0;\n        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        *p = 0;"),
+        ("sub", "        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc", "        WinPasteTo = 0;\n        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc"),
         ("sub", "while(GetuSec() < t) CheckAbort();", "while(GetuSec() < t) { CheckAbort(); if(GetuSec() + 1500 < t) WinRelax(); }"),
     ],
     "Src/MiscSTM32.c": [("sub", "void cmd_device(void){\n\tchar *tp;\n", "void cmd_device(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !checkstring(cmdline, \"GAMEPAD\")) WinNoHardware();\n"),

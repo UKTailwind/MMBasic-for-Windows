@@ -76,7 +76,7 @@ def script():
     """The linker's own script, but the firmware's common variables with its zeroed ones, for os.c to clear at a reset"""
     s = subprocess.run([P + "ld", "--verbose"], capture_output=True, text=True, check=True).stdout.split("==================================================")[1]
     i = s.index("*(COMMON)"); s = s[:i] + s[i + 9:]
-    j = s.rindex("  .bss ", 0, i); s = s[:j] + "  .cbss BLOCK(__section_alignment__) (NOLOAD) :\n  {\n    *(.cbss)\n    *(COMMON)\n  }\n" + s[j:]
+    j = s.rindex("  .bss ", 0, i); s = s[:j] + "  .cbss BLOCK(__section_alignment__) (NOLOAD) :\n  {\n    *(.cbss)\n    *(COMMON)\n  }\n  .d2bss BLOCK(__section_alignment__) :\n  {\n    _sd2bss = . ;\n    *(.d2bss)\n    . = ALIGN(8);\n    _ed2bss = . ;\n  }\n" + s[j:]     # (.d2bss: main() clears it, as on a CMM2)
     m = ""
     for o in OWN:
         n = os.path.basename(o)[:-2]
