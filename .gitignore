@@ -1,0 +1,13 @@
+# made by the build, or given with a release
+/MMBasic.exe
+/MMBasic_for_Windows_*.zip
+/apps/
+/build.log
+/test/native/
+__pycache__/
+*.pyc
+# working notes
+/FAULTS.md
+/HANDS_ON_TESTS.md
+/hands-on/
+/study/

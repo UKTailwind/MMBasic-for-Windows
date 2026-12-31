@@ -1,0 +1,45 @@
+# name | what is copied (DOC/ is Documents/MMBasic) | its folder on A: | the program | lines before it | then: ~keys %seconds !until the prompt @picture $line
+# Expected, 31 December 2026: pop's data files are not in the repo; pwm, step*, portgp, ioserial, tmc need pins; ttfgui needs
+# OPTION GUI CONTROLS; lpt_test's "no printer.app" cannot be, as it is in the exe; ttftest's "memory given back" is 64-bit; ttftest2 ends with 1 / 0
+chuckie|games/chuckie|c|chuckie.bas||
+chuckieP|games/chuckie/original|c|chuckie.bas|OPTION PICOMITE HDMI|
+elite|games/elite|c|elite.bas||%8 @1 ~{ENTER} %3 @2 ~ %4 @3 ~n %3 @4
+eliteP|games/elite/original;games/elite/title.jpg|c|elite.bas|OPTION PICOMITE HDMI|%8 @1 ~{ENTER} %3 @2 ~ %4 @3 ~n %3 @4
+exile|games/exile|c|exile.bas||%7 @1 ~w %1 ~p %1 @2 ~q %2 @3
+exileP|games/exile/original|c|exile.bas|OPTION PICOMITE HDMI|%7 @1 ~w %1 ~p %1 @2 ~q %2 @3
+petrobot|games/petrobot|c|robots.bas||%8 @1 ~{ENTER} %3 @2 ~ %4 @3 ~{RIGHT} %3 @4
+picanoid|games/picanoid|c|picanoid.bas||
+picofrog|games/picofrog|c|picofrog6_b9_3.bas||
+pop|games/pop|c|player.bas||%10 @1 ~{ENTER} %4 @2 ~ %4 @3 ~{RIGHT} %3 @4
+nn_digits|DOC/nn|nn|nn_digits.bas||%4 @1 %3 @2
+nn_xor|DOC/nn|nn|nn_xor.bas||%5 @1 !20 @2
+lpt_test|DOC/printer;apps/printer/test/lpt_test.bas|printer|lpt_test.bas||!40 @1
+computers|DOC/sql|sql|computers.bas||!15 @1
+depths|DOC/ttf;apps/ttf/test/depths.bas|ttf|depths.bas||!40 @1
+ttfgui|DOC/ttf;apps/ttf/test/ttfgui.bas|ttf|ttfgui.bas||!10 @1
+ttftest|DOC/ttf;apps/ttf/test/ttftest.bas|ttf|ttftest.bas||!50 @1
+ttftest2|DOC/ttf;apps/ttf/test/ttftest2.bas|ttf|ttftest2.bas||!50 @1
+ttftest3|DOC/ttf;apps/ttf/test/ttftest3.bas|ttf|ttftest3.bas||%2 $hello %2 $word_two %2 $three !10 @1
+turns|DOC/ttf;apps/ttf/test/turns.bas|ttf|turns.bas||!20 @1
+ttfdemo|DOC/ttf|ttf|ttfdemo.bas||%4 @1 ~ %3 @2 ~ %3 @3 ~ %3 @4
+raybench|tests/bench/src/raybench.bas|c|raybench.bas||!55 @1
+spritebench|tests/bench/src/spritebench.bas|c|spritebench.bas||!55 @1
+bench_micro|tests/bench/src/bench_micro.bas|c|bench_micro.bas||!55 @1
+perfguide|tests/bench/src/perfguide.bas|c|perfguide.bas||!55 @1
+mode1_demo|tests/display/mode1_demo.bas|c|mode1_demo.bas||%2 @1 ~ %2 @2 ~ %2 @3 ~ %2 @4 ~ %2 ~ %2 @5
+picomode_demo|tests/display/picomode_demo.bas|c|picomode_demo.bas|OPTION PICOMITE HDMI|%2 @1 ~ %2 @2 ~ %2 @3 ~ %2 @4 ~ %2 ~ %2 @5
+ed_sample|docs/manual/images/src/editor_sample.bas|c|editor_sample.bas||%4 @1
+opldemo|tests/opl/opldemo.bas|opl|opldemo.bas||!50 @1
+webserver|tests/wifi/webserver.bas|wifi|webserver.bas||%4 @1
+udptest|tests/wifi/udptest.bas|c|udptest.bas||%4 @1
+mqtttest|tests/wifi/mqtttest.bas|c|mqtttest.bas||%6 @1
+pwm|tests/io/pwm.bas|c|pwm.bas||!12
+pwmpico|tests/io/pwmpico.bas|c|pwmpico.bas|OPTION PICOMITE HDMI|!12
+steptime|tests/loopback/steptime.bas|c|steptime.bas||!12
+stepcount|tests/loopback/stepcount.bas|c|stepcount.bas||!12
+stepio|tests/loopback/stepio.bas|c|stepio.bas||!12
+portgp|tests/loopback/portgp.bas|c|portgp.bas||!12
+ioserial|tests/loopback/ioserial.bas|c|ioserial.bas||!12
+tmc|tests/loopback/tmc.bas|c|tmc.bas||!12
+rtc_scan|tools/rtc_i2c_scan.bas|c|rtc_i2c_scan.bas||!12
+gen7|tests/cmm2/manual/gen7.bas|c|gen7.bas||!20 @1

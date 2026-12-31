@@ -1,0 +1,5 @@
+# every file as it is: the patches in tools/ are for the lines' own ends
+* -text
+*.c diff
+*.h diff
+*.py diff

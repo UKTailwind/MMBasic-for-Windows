@@ -1,0 +1,9 @@
+# MMBasic for Windows, for the conformance suite (test/ct.py starts it): the CMM2's dialect, with no pins
+port = "socket://127.0.0.1:2500"
+family = "cmm2"
+build = "CMM2"
+dir = "A:/ct"
+upload = "copy"
+capabilities = ["VARSFREE", "FLASHFREE", "AUDIO"]
+pins = []
+peer_ip = "127.0.0.1"

@@ -1,0 +1,26 @@
+#include <windows.h>
+#include "../core/Inc/Version.h"
+1 ICON "mmbasic.ico"
+1 RT_MANIFEST "mmbasic.manifest"
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 8,0,0,0
+ PRODUCTVERSION 8,0,0,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080904B0"
+    BEGIN
+      VALUE "FileDescription", "MMBasic for Windows"
+      VALUE "ProductName", "MMBasic for Windows"
+      VALUE "FileVersion", VERSION
+      VALUE "ProductVersion", VERSION
+      VALUE "LegalCopyright", "Copyright 2011-2026 Geoff Graham, 2016-2026 Peter Mather, 2025-2026 Gerry Allardice"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0809, 1200
+  END
+END

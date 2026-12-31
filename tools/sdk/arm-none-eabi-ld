@@ -1,0 +1,3 @@
+#!/bin/sh
+# (a make.py that calls the ARM tools itself gets Windows' own)
+exec x86_64-w64-mingw32-ld "$@"

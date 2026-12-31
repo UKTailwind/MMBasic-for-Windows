@@ -1,0 +1,28 @@
+/* made by build.py: files that are in the exe, by their names on drive A: */
+static const struct { const char *path; int id; } OwnFiles[] = {
+    {"/git/cacert.pem", 100},
+    {"/licences.txt", 101},
+    {"/ttf/DejaVuSans-Bold.ttf", 102},
+    {"/ttf/DejaVuSans.ttf", 103},
+    {"/ttf/DejaVuSansMono.ttf", 104},
+    {"/ttf/DejaVuSerif.ttf", 105},
+    {"/tts/de-DE_gl0_sg.bin", 106},
+    {"/tts/de-DE_ta.bin", 107},
+    {"/tts/en-GB_kh0_sg.bin", 108},
+    {"/tts/en-GB_ta.bin", 109},
+    {"/tts/en-US_lh0_sg.bin", 110},
+    {"/tts/en-US_ta.bin", 111},
+    {"/tts/es-ES_ta.bin", 112},
+    {"/tts/es-ES_zl0_sg.bin", 113},
+    {"/tts/fr-FR_nk0_sg.bin", 114},
+    {"/tts/fr-FR_ta.bin", 115},
+    {"/tts/it-IT_cm0_sg.bin", 116},
+    {"/tts/it-IT_ta.bin", 117},
+    {"/git/git.mod", 0},
+    {"/nn/nn.mod", 0},
+    {"/printer/printer.app", 0},
+    {"/sql/sql.mod", 0},
+    {"/ttf/ttf.mod", 0},
+    {"/tts/tts.mod", 0},
+    {0, 0}
+};
