@@ -56,6 +56,54 @@ if part("edges"):
 if part("ports"):
     check("PORT of eight inputs", basic("Dim integer i\nFor i = 1 To 4 : SetPin Choice(i=1,11,Choice(i=2,12,Choice(i=3,13,15))), DIN, PULLUP : Next\nPause 1\nPrint Port(11,3,15,1)"), " *15")
 if part("temp"): check("PIN(\"TEMP\") is this computer's", basic("Print Pin(\"TEMP\") > 20 And Pin(\"TEMP\") < 95"), " *1")
+if OUT:                                          # ---- from here pins are driven: nothing may be connected
+    import mmap, struct
+    def levels(): return {int(l.split(":")[0]): (l.split(":")[1].split()[0], "hi" in l.split("//")[0]) for l in subprocess.run(["pinctrl", "get"] + [",".join(str(g) for g in GPIO.values())], capture_output=True, text=True).stdout.split("\n") if ":" in l}
+    F = os.open("/dev/gpiomem0", os.O_RDONLY | os.O_SYNC); M = mmap.mmap(F, 0x30000, prot=mmap.PROT_READ)
+    def level(g): return struct.unpack_from("<I", M, 0x10008)[0] >> g & 1        # (the Pi 5's lines as they are)
+    def shape(pin, secs=1.0):                    # its changes a second, and the part of the time it is high
+        g = GPIO[pin]; t = time.perf_counter(); n = up = ch = 0; was = level(g)
+        while time.perf_counter() - t < secs: v = level(g); n += 1; up += v; ch += v and not was; was = v
+        return ch / secs, 100 * up / n
+    D = [p for p in GPIO if p not in UP]
+if OUT and part("out"):
+    seen = []
+    def look(): 
+        time.sleep(1.2); seen.append(levels()); time.sleep(1); seen.append(levels()); time.sleep(1); seen.append(levels())
+    basic("Dim integer i, k, p(%d) = (%s)\nFor i = 0 To %d : SetPin p(i), DOUT : Pin(p(i)) = 1 : Next\nPause 1000\nFor i = 0 To %d : Pin(p(i)) = 0 : Next\nPause 1000\nFor i = 0 To %d : Pin(p(i)) = i And 1 : Next\nPause 1000" % (len(D) - 1, ",".join(map(str, D)), len(D) - 1, len(D) - 1, len(D) - 1), during=look)
+    for k, w in enumerate((lambda i: 1, lambda i: 0, lambda i: i & 1)): b = [p for i, p in enumerate(D) if seen[k][GPIO[p]] != ("op", bool(w(i)))]; check("every output %s" % ("high", "low", "one after another")[k], str(b), r"\[\]")
+    basic("New" if False else "Print 1"); check("a new program finds them inputs again", str([p for p in D if levels()[GPIO[p]][0] == "op"]), r"\[\]")
+    check("open drain: up by its pull, and down", basic("SetPin 11, OOUT, PULLUP\nPin(11) = 1 : Pause 2 : Print Pin(11);\nPin(11) = 0 : Pause 2 : Print Pin(11)"), " *1 +0")
+    check("the time of a write, in us (under 6)", basic("Dim integer i\nDim float t\nSetPin 11, DOUT\nTimer = 0\nFor i = 1 To 20000 : Pin(11) = i And 1 : Next\nt = Timer\nPrint t / 20 < 6"), " *1")
+    got = []
+    def pu(): time.sleep(1.1); got.append(shape(11, .9))
+    basic("SetPin 11, DOUT\nPause 1100\nPulse 11, 500\nPause 1000", during=pu); check("PULSE of 500 ms", "%.0f" % got[0][1], "4[5-9]|5[0-7]")
+if OUT and part("pwm"):
+    got = {}
+    def pw():
+        time.sleep(1)
+        for p in (12, 22, 29, 36, 31): got[p] = shape(p, .6)
+    basic("PWM 1, 500, 25, 50, 75\nPWM 2, 2000, 10, 90\nPause 5000", during=pw)
+    for p, f, d in ((12, 500, 25), (22, 500, 50), (29, 500, 75), (36, 2000, 10), (31, 2000, 90)):
+        check("PWM pin %d: %d Hz, %d %%" % (p, f, d), "ok" if abs(got[p][0] - f) < f * .04 + 2 and abs(got[p][1] - d) < 2 else "%.0f Hz %.1f %%" % got[p], "ok")
+    def p2(): time.sleep(1); got[0] = [shape(12, .3)]; time.sleep(.8); got[0].append(shape(12, .3)); time.sleep(.9); got[0].append(shape(12, .3)); time.sleep(.9); got[0].append(shape(12, .3))
+    basic("PWM 1, 100000, 30\nPause 1500\nPWM 1, 100000, 100\nPause 1000\nPWM 1, 100000, 0\nPause 1000\nPWM 1, 1000000, 60\nPause 1500\nPWM 1, STOP", during=p2)
+    for k, (n, d) in enumerate((("100 kHz, 30 %", 30), ("100 %", 100), ("0 %", 0), ("1 MHz, 60 %", 60))): check("PWM " + n, "ok" if abs(got[0][k][1] - d) < 3 else "%.1f %%" % got[0][k][1], "ok")
+    check("and then an input again", levels()[18][0], "ip|no|a.")
+    def sv(): time.sleep(1); got[1] = shape(36, .5)
+    basic("Servo 2, 1.5\nPause 2500", during=sv); check("SERVO: 50 Hz, 1.5 ms", "ok" if abs(got[1][0] - 50) < 4 and abs(got[1][1] - 7.5) < 1 else "%.0f Hz %.2f %%" % got[1], "ok")
+if OUT and part("lamps"):
+    check("512 WS2812 lamps in 15 ms", basic("Dim integer a(511)\nDim float t\nTimer = 0\nBitbang WS2812 O, 11, 512, a()\nt = Timer\nPrint t > 13 And t < 25"), " *1")
+if OUT and part("spi"):
+    for u, w in (("pu", 255), ("pd", 0)):
+        def m(): time.sleep(.8); pull(21, u)
+        check("SPI reads its input pulled %s" % u, basic("Dim integer v\nSPI Open 100000, 0, 8\nPause 1500\nv = SPI(&h55)\nPrint v\nSPI Close", during=m), " *%d" % w)
+    check("SPI's speed, 1000 bytes at 100 kHz", basic("Dim integer a(999)\nDim float t\nSPI Open 100000, 0, 8\nTimer = 0\nSPI Write 1000, a()\nt = Timer\nSPI Close\nPrint t > 75 And t < 100"), " *1")
+if OUT and part("i2c"):
+    check("I2C: no answer from an address", basic("I2C Open 100, 100\nI2C Write &h51, 0, 1, 0\nPrint MM.I2C\nI2C Close"), " *1")
+if OUT and part("onewire"):
+    check("one-wire: nobody there", basic("SetPin 11, OFF\nOneWire Reset 11\nPrint MM.OneWire"), " *0")
+    check("a DS18B20 that is not there", basic("Print TEMPR(11)"), " *1000")
 c.close(); L = open(LOG, errors="replace").read()
 if "fault" in L: print("WRONG: a fault in the log"); bad += 1
 print("%d wrong" % bad); sys.exit(1 if bad else 0)

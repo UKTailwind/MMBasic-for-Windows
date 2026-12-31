@@ -210,7 +210,7 @@ static int Exact(int g) {                       /* the line by a machine: 0, the
 }
 static void Cycle(int g) {
     Run(P[g].sm, 0); Empty(P[g].sm);
-    Put(P[g].sm, (uint32_t)(P[g].per / 15 > 2 ? P[g].per / 15 - 2 : 1)); Exec(P[g].sm, 0x8080); Exec(P[g].sm, 0x60C0); Exec(P[g].sm, PwmAt);      /* pull; out isr, 32; jmp to the start */
+    Put(P[g].sm, (uint32_t)((P[g].per + 7) / 15 > 2 ? (P[g].per + 7) / 15 - 2 : 1)); Exec(P[g].sm, 0x8080); Exec(P[g].sm, 0x60C0); Exec(P[g].sm, PwmAt);      /* pull; out isr, 32; jmp to the start */
     Level(g); Run(P[g].sm, 1);
 }
 static void Finish(int g) { Force(g, 2); Run(P[g].sm, 0); Empty(P[g].sm); OsPinSet(g, OSPIN_IN, RESTS(g), 0, 0); Force(g, 0); OsPinSet(g, OSPIN_FREE, 0, 0, 0); Unclaim(P[g].sm); P[g].sm = -1; }

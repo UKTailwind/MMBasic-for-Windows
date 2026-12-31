@@ -14,12 +14,12 @@ int ComNumber(const char *s) {                  /* of COMn: ..., or 0 */
     return s[i] == ':' && n >= 1 && n <= CDC_PORTS ? n : 0;
 }
 const char *WinComSetup(int idx) {              /* the port opened with what OPEN asked for; NULL, or why not */
-    static char m[64];
+    static char m[128];
     struct s_cdccom *p = &CdcCom[idx];
     int r = OsComOpen(idx + 1, p->baud, p->data_bits, p->parity == CDC_LINE_CODING_PARITY_ODD ? 1 : p->parity == CDC_LINE_CODING_PARITY_EVEN ? 2 : 0,
                       p->stop_bits == CDC_LINE_CODING_STOP_BITS_2 ? 2 : 1);
     if(r == 0) return NULL;
-    sprintf(m, r == OSCOM_BUSY ? "COM%d is in use by another program" : r == OSCOM_REFUSED ? "COM%d does not have that baud rate or format" : r == OSCOM_DENIED ? "COM%d: this user may not use serial ports" : "COM%d not found", idx + 1);
+    sprintf(m, r == OSCOM_BUSY ? "COM%d is in use by another program" : r == OSCOM_REFUSED ? "COM%d does not have that baud rate or format" : r == OSCOM_DENIED ? "COM%d: this user may not use serial ports" : idx == 0 && OsPins() ? "COM%d, pins 8 and 10, is not switched on in Linux (Raspberry Pi Configuration)" : "COM%d not found", idx + 1);
     return m;
 }
 void WinResetComs(void) { for(int i = 1; i <= CDC_PORTS; i++) OsComClose(i); memset(Sent, 0, sizeof(Sent)); }
