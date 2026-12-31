@@ -169,6 +169,7 @@ int NetName(const char *name) {
 int NetNameDone(int k, uint32_t *ip) {
     int s = Names[k].state;
     if(s < 2) return 0;
+    ORDER();
     *ip = Names[k].ip; Names[k].state = 0;
     return s == 2 ? 1 : -1;
 }
@@ -213,8 +214,9 @@ int NetPing(uint32_t ip, const void *data, int n, int ms) {
     return -1;
 }
 int NetPingDone(int k, void *data, int max, uint32_t *ip) {
-    Ping *q = &Pings[k]; int n = q->got;
+    Ping *q = &Pings[k]; int n;
     if(q->state != 2) return 0;
+    ORDER(); n = q->got;                        /* (not before: it may come between the two) */
     if(n > max) n = max;
     if(n > 0) memcpy(data, q->data, n);
     *ip = q->from; q->state = 0;
@@ -263,6 +265,7 @@ int NetScan(void) {
 }
 int NetScanGet(NetWifi *w) {
     if(ScanState == 1) return 0;
+    ORDER();
     if(ScanState >= 3) { int r = 1 - ScanState; ScanState = 0; return r; }
     if(ScanState == 0 || FoundAt >= FoundN) { ScanState = 0; return -1; }
     *w = Found[FoundAt++];

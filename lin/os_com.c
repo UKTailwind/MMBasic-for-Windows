@@ -93,10 +93,11 @@ static void *Reader(void *p) {
         if(!room) continue;
         ssize_t n = read(c->f, b, room < sizeof(b) ? room : sizeof(b));
         if(n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
-        if(n <= 0) { c->lost = 1; OsComNews = 1; OsTickWake(); break; }          /* unplugged */
+        if(n <= 0) { c->lost = 1; BARRIER(); OsComNews = 1; OsTickWake(); break; }          /* unplugged */
         for(ssize_t i = 0; i < n; i++) c->rx[(c->rxh + i) & (RXN - 1)] = b[i];
         BARRIER();
         c->rxh = (c->rxh + n) & (RXN - 1);
+        BARRIER();
         OsComNews = 1;
     }
     return NULL;
@@ -111,15 +112,17 @@ static void *Writer(void *p) {
             c->sending = 1; BARRIER();
             while(c->txt != c->txh && !c->lost) {
                 uint32_t t = c->txt, n = c->txh >= t ? c->txh - t : TXN - t;
+                BARRIER();
                 poll(o, 2, -1);
                 if(o[1].revents) return NULL;
                 ssize_t d = write(c->f, c->tx + t, n);
                 if(d < 0 && (errno == EAGAIN || errno == EINTR)) continue;
                 if(d <= 0) { c->lost = 1; break; }
                 if(d == (ssize_t)n && ((t + n) & (TXN - 1)) == c->txh && c->tty) ioctl(c->f, TCSBRK, 1);          /* (the last of it: "all sent" when it is on the wire) */
+                BARRIER();
                 c->txt = (t + d) & (TXN - 1);
             }
-            c->sending = 0; OsComNews = 1;
+            c->sending = 0; BARRIER(); OsComNews = 1;
             BARRIER();
         } while(c->txt != c->txh && !c->lost);  /* written as it stopped */
     }

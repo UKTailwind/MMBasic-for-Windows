@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__)); B = os.path.expanduser("~/mmb
 sys.dont_write_bytecode = True
 T = "core/Middlewares/Third_Party/"; ARM = platform.machine() == "aarch64"
 OPT = "-O0" if "-O0" in sys.argv else "-O2"
-ARCH = (["-march=armv8-a"] if ARM else ["-m64", "-march=x86-64-v2"]) + "-funsigned-char -fno-strict-aliasing -fwrapv -fcommon -fno-pie -fno-pic -g1 -ffp-contract=off -fno-stack-protector -fvisibility=hidden -fcf-protection=none -U_FORTIFY_SOURCE".split()
+ARCH = (["-march=armv8-a", "-mno-outline-atomics"] if ARM else ["-m64", "-march=x86-64-v2"]) + "-funsigned-char -fno-strict-aliasing -fwrapv -fcommon -fno-pie -fno-pic -g1 -ffp-contract=off -fno-stack-protector -fvisibility=hidden -fcf-protection=none -U_FORTIFY_SOURCE".split()
 if ARM: ARCH.remove("-fcf-protection=none")
 INC = ["-iquote", B + "/inc", "-Ilin/sys", "-Iwin/sys", "-Iwin", "-Icore/Inc", "-Icore/Inc/net", "-Icore/Inc/Image", "-Icore/FATFS", "-Icore/Drivers/CMSIS/Include",
        "-Icore/Drivers/CMSIS/Device/ST/STM32H7xx/Include", "-Icore/Drivers/STM32H7xx_HAL_Driver/Inc",

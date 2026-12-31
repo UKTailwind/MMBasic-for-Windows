@@ -9,7 +9,9 @@
    What is not here gives ARM_UNKNOWN. Not done: half-precision numbers, the FPU's other rounding modes, its exception flags. test/arm.py compares all of it with QEMU. */
 #include <string.h>
 #include <math.h>
+#ifndef __aarch64__
 #include <immintrin.h>
+#endif
 #include "arm.h"
 
 #define OPS(X) X(UND) X(COND) X(NOP) X(RARE) X(IT) X(GOTO) X(END) \
@@ -380,7 +382,11 @@ static float OwnFmaS(float a, float b, float c) {           /* the product is ex
 }
 static double (*Fma)(double, double, double) = OwnFma; static float (*FmaS)(float, float, float) = OwnFmaS;
 int ArmFused(int own) {
+#ifdef __aarch64__
+    int pc = !own;
+#else
     int pc = !own && __builtin_cpu_supports("fma");
+#endif
     Fma = pc ? PcFma : OwnFma; FmaS = pc ? PcFmaS : OwnFmaS;
     return pc;
 }

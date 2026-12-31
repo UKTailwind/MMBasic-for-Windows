@@ -204,8 +204,9 @@ int NetPing(uint32_t ip, const void *data, int n, int ms) {
     return -1;
 }
 int NetPingDone(int k, void *data, int max, uint32_t *ip) {
-    Ping *q = &Pings[k]; int n = q->got;
+    Ping *q = &Pings[k]; int n;
     if(q->state != 2) return 0;
+    n = q->got;                                 /* (not before: it may come between the two) */
     if(n > max) n = max;
     if(n > 0) memcpy(data, q->data, n);
     *ip = q->from; q->state = 0;

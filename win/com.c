@@ -48,7 +48,7 @@ void ComTask(void) {
     uint32_t now = HAL_GetTick();
     int news = OsComNews, look = now - looked >= 500;
     if(!news && !look) return;
-    OsComNews = 0;
+    OsComNews = 0; __sync_synchronize();        /* (before the rings are looked at, or what comes just now is not seen) */
     if(look) looked = now;
     for(int i = 0; i < CDC_PORTS; i++) {
         struct s_cdccom *p = &CdcCom[i];

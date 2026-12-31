@@ -237,7 +237,11 @@ bt_serial_putc:
 bt_serial_tx_pending:
         .globl  cyw43_cmm2_waiting
 cyw43_cmm2_waiting:
+#ifdef __aarch64__
+        mov     x0, #0
+#else
         xorl    %eax, %eax
+#endif
         ret
 /* the ends of sections that a CMM2 copies at its start: empty */
         .data

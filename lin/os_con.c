@@ -33,11 +33,13 @@ int OsConsoleGet(void) {
     if(RxHead == RxTail) return -1;
     BARRIER();
     int c = Rx[RxTail];
+    BARRIER();
     RxTail = (RxTail + 1) & (RXN - 1);
     return c;
 }
 int OsConsoleHas(int c) {                       /* c is waiting: what comes before it is dropped */
-    for(uint32_t i = RxTail; i != RxHead; i = (i + 1) & (RXN - 1)) if(Rx[i] == c) { RxTail = i; return 1; }
+    uint32_t h = RxHead; BARRIER();
+    for(uint32_t i = RxTail; i != h; i = (i + 1) & (RXN - 1)) if(Rx[i] == c) { RxTail = i; return 1; }
     return 0;
 }
 void OsConsolePut(int c) {                      /* (in an interrupt: with no room it is lost, never waited for) */
@@ -60,6 +62,7 @@ static void *Sender(void *a) {
             BARRIER();
             if(c >= 0) { s = send(c, Tx + t, n > 65536 ? 65536 : n, MSG_NOSIGNAL); if(s > 0) n = s; }
             else if(Terminal) { s = write(1, Tx + t, n); if(s > 0) n = s; else if(errno == EAGAIN) { OsSleepMs(1); continue; } }
+            BARRIER();
             TxTail = (t + n) & (TXN - 1);
         }
     }

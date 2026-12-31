@@ -388,7 +388,7 @@ static void ClipChanged(void) {                 /* another program's, or our own
     SDL_free(u);
 }
 /* for the interpreter: the clipboard's number (it changes with what is there), text put there (the number then), and the text there, which stays until the next asking */
-static int ClipWait(int what) { uint32_t was = ClipDone; AskFor(what); for(int i = 0; i < 30 && ClipDone == was; i++) OsWaitFor(&ClipDone, was, 100); return ClipDone != was; }
+static int ClipWait(int what) { uint32_t was = ClipDone; AskFor(what); for(int i = 0; i < 30 && ClipDone == was; i++) OsWaitFor(&ClipDone, was, 100); int done = ClipDone != was; __sync_synchronize(); return done; }
 uint32_t OsClipSeq(void) { return Win ? Seq : 0; }
 uint32_t OsClipPut(const char *t, int n) { if(!Win) return 0; ClipT = t; ClipN = n; ClipWait(A_CLIPPUT); return Seq; }
 const char *OsClipGet(int *n) { *n = 0; if(!Win || !ClipWait(A_CLIPGET)) return NULL; *n = ClipN; return ClipGot; }
@@ -397,7 +397,7 @@ static char *volatile Paste, *PasteWas; static volatile int PasteAt, PasteKind;
 int OsPasteGet(int *kind) {                     /* the next letter, or -1; kind: where it was when the paste began */
     char *p = Paste;
     if(!p) return -1;
-    int c = (uint8_t)p[PasteAt];
+    __sync_synchronize(); int c = (uint8_t)p[PasteAt];
     *kind = PasteKind;
     if(!c) { Paste = NULL; return -1; }
     PasteAt = PasteAt + 1;
@@ -565,7 +565,7 @@ static void DoAsked(void) {
     }
     if(a & A_FULL) SetFull(WantFull);
     while(ToR != ToW) {
-        int i = ToR & 63;
+        __sync_synchronize(); int i = ToR & 63;
         if(To[i].by) PointBy(To[i].x, To[i].y, To[i].w, To[i].h); else { Sets++; if(!Free) PointAt(To[i].x, To[i].y, To[i].w, To[i].h); }
         __sync_synchronize(); ToR = ToR + 1;
     }

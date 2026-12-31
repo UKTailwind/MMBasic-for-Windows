@@ -34,6 +34,7 @@ void OsSoundPut(const uint32_t *f, int n) {
 }
 static void Fill(void *u, Uint8 *p, int bytes) {        /* SDL's thread asks */
     uint32_t n = bytes / 4, have = RW - RR, k = n < have ? n : have, *q = (uint32_t *)p; (void)u;
+    ORDER();
     for(uint32_t i = 0; i < k; i++) q[i] = Ring[(RR + i) & (RINGN - 1)];
     memset(q + k, 0, (n - k) * 4);
     __sync_synchronize();
@@ -69,7 +70,8 @@ static void *Writer(void *arg) {
     for(;;) {
         usleep(100000);
         uint32_t w = KW;
-        while(KR != w) { uint32_t i = KR & (KEEPN - 1), n = w - KR; if(n > KEEPN - i) n = KEEPN - i; fwrite(Keep + i, 4, n, Wav); KR = KR + n; WavFrames += n; }
+        ORDER();
+        while(KR != w) { uint32_t i = KR & (KEEPN - 1), n = w - KR; if(n > KEEPN - i) n = KEEPN - i; fwrite(Keep + i, 4, n, Wav); ORDER(); KR = KR + n; WavFrames += n; }
         uint32_t d = WavFrames * 4, h[11] = {0x46464952, d + 36, 0x45564157, 0x20746D66, 16, 0x00020001, 44100, 176400, 0x00100004, 0x61746164, d};
         fseek(Wav, 0, SEEK_SET); fwrite(h, 1, 44, Wav); fseek(Wav, 0, SEEK_END); fflush(Wav);
     }

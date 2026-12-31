@@ -206,7 +206,12 @@ static void __attribute__((noreturn, noinline)) Stopped(Arm *a, int why) {
 int WinCSubFault(int isr, const unsigned long long *regs, uint32_t at, int write) {
     Arm *a = Running[isr];
     if(!a) return 0;
-    for(int i = 0; i < 16; i++) {               /* which instruction: a register has it (arm.c's ip) */
+#ifdef __aarch64__
+#define REGISTERS 31
+#else
+#define REGISTERS 16
+#endif
+    for(int i = 0; i < REGISTERS; i++) {        /* which instruction: a register has it (arm.c's ip) */
         uint64_t o = regs[i] - (uintptr_t)a->code;
         if(o < (uint64_t)a->count * sizeof(ArmI) && o % sizeof(ArmI) == 0) { a->pc = a->code[o / sizeof(ArmI)].pc; break; }
     }
