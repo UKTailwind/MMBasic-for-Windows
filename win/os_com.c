@@ -11,7 +11,7 @@
 typedef struct {
     HANDLE h, stop, more, rt, wt;
     volatile LONG rxh, rxt, txh, txt, sending, lost;
-    int pipe;
+    int pipe, looks;
     uint8_t rx[RXN], tx[TXN];
 } Com;
 static Com *Ports[OSCOMS + 1];
@@ -35,6 +35,7 @@ static DWORD Wait(Com *c, OVERLAPPED *o, BOOL ok, DWORD *n) {      /* 0: done, e
     if(WaitForMultipleObjects(2, w, FALSE, INFINITE) != WAIT_OBJECT_0) { CancelIoEx(c->h, o); GetOverlappedResult(c->h, o, n, TRUE); return ERROR_OPERATION_ABORTED; }
     return GetOverlappedResult(c->h, o, n, FALSE) ? 0 : GetLastError() ? GetLastError() : ERROR_GEN_FAILURE;
 }
+static int OnWine(void) { return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != NULL; }
 static DWORD WINAPI Reader(void *p) {
     Com *c = p; uint8_t b[4096]; OVERLAPPED o = {0};
     o.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
@@ -54,6 +55,7 @@ static DWORD WINAPI Reader(void *p) {
         MemoryBarrier();
         c->rxh = (c->rxh + n) & (RXN - 1);
         if(n) OsComNews = 1;
+        else if(c->looks) WaitForSingleObject(c->stop, 1);
     }
     CloseHandle(o.hEvent);
     return 0;
@@ -105,12 +107,14 @@ int OsComOpen(int n, int baud, int bits, int parity, int stop) {
         d.fBinary = 1; d.fParity = parity != 0; d.fOutxCtsFlow = d.fOutxDsrFlow = d.fDsrSensitivity = d.fOutX = d.fInX = d.fErrorChar = d.fNull = d.fAbortOnError = 0;
         d.fDtrControl = DTR_CONTROL_ENABLE; d.fRtsControl = RTS_CONTROL_ENABLE;
         if(!SetCommState(h, &d)) { CloseHandle(h); return OSCOM_REFUSED; }
+        /* Windows ends a read at the first bytes to come. Wine does not know that form of the times, and would keep them for a minute: there it looks each millisecond */
+        if(OnWine()) t.ReadTotalTimeoutMultiplier = t.ReadTotalTimeoutConstant = 0;
         SetCommTimeouts(h, &t);
         PurgeComm(h, PURGE_RXCLEAR | PURGE_TXCLEAR);
     }
     Com *c = VirtualAlloc(NULL, sizeof(Com), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if(!c) { CloseHandle(h); return OSCOM_NONE; }
-    c->h = h; c->pipe = pipe != NULL;
+    c->h = h; c->pipe = pipe != NULL; c->looks = !pipe && OnWine();
     c->stop = CreateEventW(NULL, TRUE, FALSE, NULL); c->more = CreateEventW(NULL, FALSE, FALSE, NULL);
     c->rt = CreateThread(NULL, 0, Reader, c, 0, NULL); c->wt = CreateThread(NULL, 0, Writer, c, 0, NULL);
     SetThreadPriority(c->rt, THREAD_PRIORITY_ABOVE_NORMAL); SetThreadPriority(c->wt, THREAD_PRIORITY_ABOVE_NORMAL);

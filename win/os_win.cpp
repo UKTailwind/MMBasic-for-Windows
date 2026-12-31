@@ -174,7 +174,7 @@ static void Spend(double a, double b, double c) {
 /* The graphics card draws it, which takes less of the processor's time. false: it would not start, or gave up, and the picture is drawn as above */
 static bool Direct2D(void) {
     ID2D1Factory *fac = NULL; ID2D1HwndRenderTarget *rt = NULL; ID2D1Bitmap *bm = NULL; ID2D1BitmapRenderTarget *big = NULL;
-    int bw = 0, bh = 0, bigk = 0, fails = 0; UINT rw = 0, rh = 0; DWORD last = 0;
+    int bw = 0, bh = 0, bigk = 0, fails = 0; UINT rw = 0, rh = 0; DWORD last = 0; bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != NULL;
     if(FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), NULL, (void **)&fac)) || !fac) return false;
     OsLog("the picture is drawn by Direct2D");
     while(!Closing) {
@@ -185,6 +185,11 @@ static bool Direct2D(void) {
         bool again = InterlockedExchange(&Redraw, 0) != 0 || (UINT)c.right != rw || (UINT)c.bottom != rh || GetTickCount() - last > 1000;
         if(!changed && !again) continue;
         last = GetTickCount();
+        if(rt && wine && ((UINT)c.right != rw || (UINT)c.bottom != rh)) {      /* Wine prints an error at each Resize ("Something's still holding back buffer 0"): made anew */
+            if(big) { big->Release(); big = NULL; }
+            if(bm) { bm->Release(); bm = NULL; }
+            rt->Release(); rt = NULL;
+        }
         if(!rt) {
             if(fails >= 10) { fac->Release(); return false; }   /* (from the fifth on without the graphics card) */
             D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(fails >= 5 ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
