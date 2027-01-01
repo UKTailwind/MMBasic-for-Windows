@@ -15,6 +15,8 @@ TMP = os.path.join(os.environ.get("TEMP", "/tmp"), "mmb4w")
 sys.path.insert(0, os.path.join(ROOT, "tools")); from job import tie, EXENAME
 a = sys.argv[1:]
 def opt(n, d=None): return a[a.index(n) + 1] if n in a else d
+for i, x in enumerate(a):                       # (a tier named without --tier was passed over once, and only "core" was run)
+    if not x.startswith("-") and not (i and a[i - 1].startswith("-") and a[i - 1] != "-v"): sys.exit("ct.py: what is %r? Tiers go after --tier, modules after --only" % x)
 EXE = opt("--exe", os.path.join(ROOT, EXENAME)); APPS = os.path.join(ROOT, "apps" if os.name == "nt" else "apps-linux/" + os.uname().machine)
 
 def shard(k, only, tiers):

@@ -4,14 +4,15 @@
 Each app's folder is copied to ~/mmb4w-build/repo/apps/NAME in WSL, a tree laid out as the CMM2's repository is, with this SDK as its
 tools/sdk; the lines that PATCHES names are changed (the hardware the app reaches for itself), and its own make.py is run there. What it
 makes (.app, .mod) comes back to apps/NAME. The CMM2's repository is only read.
+CMM2=FOLDER names it, if it is not beside this one: one in which the CMM2's apps have been built, as some of their sources are fetched then.
 --own: MMBasic's own modules (OWN in app_patches.py: SQL, speech, fonts...), made also as objects, own/NAME.o, for build.py to put in the exe."""
 import glob, os, platform, re, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINUX = "--linux" in sys.argv        # for MMBasic for Linux: to apps-linux/ (its processor)/NAME, and lin/own-(its processor)
-if os.name == "nt": sys.exit(subprocess.run(["wsl.exe", "-d", "Ubuntu", "--cd", ROOT, "--", "python3", "tools/apps.py"] + sys.argv[1:], env=dict(os.environ, MSYS_NO_PATHCONV="1")).returncode)
+if os.name == "nt": sys.exit(subprocess.run(["wsl.exe", "-d", "Ubuntu", "--cd", ROOT, "--", "python3", "tools/apps.py"] + sys.argv[1:], env=dict(os.environ, MSYS_NO_PATHCONV="1", WSLENV="CMM2/p:" + os.environ.get("WSLENV", ""))).returncode)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from app_patches import PATCHES, TREE, PLACE, NEEDS, MAKE, OWN
-CMM2 = os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); KEEP = not os.path.isdir(CMM2 + "/Src")    # (a copy of this folder on its own: with the apps as they were last fetched)
+CMM2 = os.environ.get("CMM2") or os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); KEEP = not os.path.isdir(CMM2 + "/Src")    # (a copy of this folder on its own: with the apps as they were last fetched)
 HOME = os.path.expanduser("~/mmb4l-build" if LINUX else "~/mmb4w-build"); REPO = HOME + "/repo"; ARCH = platform.machine()
 if LINUX: os.environ["MMB4L"] = "1"
 def link(a, b):

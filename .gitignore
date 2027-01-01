@@ -14,4 +14,4 @@ __pycache__/
 apps-linux/
 test/native-linux/
 /mmbasic
-lin/own-*/
+lin/own-aarch64/

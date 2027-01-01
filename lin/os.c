@@ -61,7 +61,6 @@ static const struct { uint32_t base, size; int reset; } Map[] = {
     {0x24000000, 0x80000, 0},                   /* AXI SRAM */
     {0x30000000, 0x50000, 0},                   /* D2 RAM */
     {0x38000000, 0x80000, 0},                   /* D3 RAM */
-    {0x38800000, 0x10000, 0},                   /* backup RAM */
     {0x40000000, 0x40000, 1},                   /* registers: a reset clears them */
     {0x48000000, 0x40000, 1},
     {0x50000000, 0x3010000, 1},
@@ -118,27 +117,33 @@ static void KeepPath(char *p, const char *home, const char *own) {
     mkdir(p, 0700); strcat(p, "/mmbasic"); mkdir(p, 0755); strcat(p, "/"); strcat(p, own);
 }
 FILE *OsSettings(int write) { char p[1300]; KeepPath(p, ".mmbasic.settings", "settings.txt"); return fopen(p, write ? "we" : "re"); }
-/* the flash, 2 MB: a file, mapped where the CMM2 has it, so that what is written is kept at once. With another MMBasic
-   running it is that one's, and this one has a copy of its own that is not kept */
-static void FlashMap(void) {
-    char p[1300]; struct stat st; int f, mine; void *at = NULL; const char *o = OsOptionText("flash");
-    if(o && *o) snprintf(p, sizeof(p), "%s", o); else KeepPath(p, ".mmbasic.flash", "flash.bin");
+/* the flash, 2 MB, and the backup RAM, which the CMM2's battery keeps (VAR SAVE): files, mapped where the CMM2 has them, so that what is written is kept at
+   once. With another MMBasic running they are that one's, and this one has copies of its own that are not kept */
+static void Kept(const char *p, uint32_t where, uint32_t size) {
+    struct stat st; int f, mine; void *at = NULL;
     if((f = open(p, O_RDWR | O_CREAT | O_CLOEXEC, 0644)) >= 0) {
         mine = !flock(f, LOCK_EX | LOCK_NB);
-        if(mine && !fstat(f, &st) && st.st_size != 0x200000) {
-            uint8_t *b = malloc(0x200000);
-            memset(b, 0xFF, 0x200000);
-            if(ftruncate(f, 0) || pwrite(f, b, 0x200000, 0) != 0x200000) OsLog("flash file %s: %s", p, strerror(errno));
+        if(mine && !fstat(f, &st) && st.st_size != size) {
+            uint8_t *b = malloc(size);
+            memset(b, 0xFF, size);
+            if(ftruncate(f, 0) || pwrite(f, b, size, 0) != (ssize_t)size) OsLog("%s: %s", p, strerror(errno));
             free(b);
         }
-        if(!fstat(f, &st) && st.st_size == 0x200000) at = Place(0x08000000, 0x200000, PROT_READ | PROT_WRITE, mine ? MAP_SHARED : MAP_PRIVATE, f);
+        if(!fstat(f, &st) && st.st_size == size) at = Place(where, size, PROT_READ | PROT_WRITE, mine ? MAP_SHARED : MAP_PRIVATE, f);
         if(!mine) close(f);                     /* (the lock lasts as long as the file is open) */
     }
     if(!at) {
-        OsLog("flash file %s: %s", p, strerror(errno));
-        if(!Room(0x08000000, 0x200000)) OsFatal("The memory at 08000000 is not free.");
-        memset(AT(0x08000000), 0xFF, 0x200000);
+        char t[80];
+        OsLog("%s: %s", p, strerror(errno));
+        if(!Room(where, size)) { sprintf(t, "The memory at %08X is not free.", where); OsFatal(t); }
+        memset(AT(where), 0xFF, size);
     }
+}
+static void FlashMap(void) {
+    char p[1300]; const char *o = OsOptionText("flash");
+    if(o && *o) snprintf(p, sizeof(p), "%s", o); else KeepPath(p, ".mmbasic.flash", "flash.bin");
+    Kept(p, 0x08000000, 0x200000);
+    KeepPath(p, ".mmbasic.vars", "vars.bin"); Kept(p, 0x38800000, 0x10000);
 }
 /* OPTION MEMORY LARGE's three parts: their addresses are kept from the start, the memory is there only while it is asked for */
 static int LargeKept;

@@ -9,7 +9,7 @@ as it is, but:
 Every folder in the README's list must be in the zip, and every folder in the zip in the list."""
 import glob, hashlib, os, re, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True; import patches
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); CMM2 = os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}      # (its folders with other names)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); CMM2 = os.environ.get("CMM2") or os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}      # (its folders with other names)
 OUT = ("zeptoforth/", "licences/zeptoforth-", "licences/firmware-BTstack", "licences/firmware-cyw43", "licences/firmware-lwIP")      # what is not in it: a Forth in ARM code, and the licences of the CMM2's radio
 TESTS = ("bcrun.app", "play.app", "tlstest.app", "pdcdemo.app")                                                                     # built with the apps, for tests only
 ADD = {"plumb/pak0.pak": CMM2 + "/apps/plumb/out/pak0.pak", "licences/MinGW.txt": ROOT + "/data/licences/MinGW.txt"}

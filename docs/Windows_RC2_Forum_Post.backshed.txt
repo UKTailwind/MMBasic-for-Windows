@@ -1,0 +1,55 @@
+[CENTER][SIZE=5][COLOR=BLUE][B]MMBasic for Windows 8.00.00RC2[/B][/COLOR][/SIZE][/CENTER]
+[B]https://github.com/UKTailwind/MMBasic-for-Windows/releases/tag/v8.00.00RC2[/B]
+
+The second release candidate of MMBasic for Windows is on GitHub. It corrects the faults found in RC1. Thank you to everyone who tried RC1 and reported what went wrong.
+
+
+[SIZE=4][COLOR=BLUE][B]How to update[/B][/COLOR][/SIZE]
+Please take both files, as every app has been built again:
+
+• [B]MMBasic.exe:[/B] put it in place of the old one.
+• [B]MMBasic_for_Windows_Programs.zip:[/B] unzip it into the folder MMBasic in your Documents, over what is there.
+
+Your options, programs, ROMs and the games you saved in the emulators stay as they are. If you have changed one of the BASIC programs that came in the zip, save it under another name first.
+
+If you are new to it, put MMBasic.exe in any folder and double-click it. There is nothing to install. It is not a signed program, so Windows may say the first time that it is from an unknown publisher. Choose "More info" and then "Run anyway". [B]MMBasic_for_Windows_Guide.pdf[/B] has the rest.
+
+
+[SIZE=4][COLOR=BLUE][B]Corrected[/B][/COLOR][/SIZE]
+• [B]The spreadsheet[/B] locked MMBasic up when you left it, and got accented letters wrong.
+• [B]Ctrl+Alt+R,[/B] the reset key, now gets you out of that kind of lock-up too.
+• [B]VAR SAVE[/B] did not keep its variables when MMBasic was closed. Now it does, as on a CMM2. So programs that keep high scores or settings that way now find them again.
+• [B]The web browser[/B] could crash while it read a page.
+• [B]The same letter twice in quick succession[/B] could lose one of the two, when the keys came from another program or a remote desktop.
+• [B]AUTOSAVE[/B] saved text as one long line if its lines ended with CR alone.
+• [B]An app could leave numbers with a decimal comma[/B] on a PC set to German, French and so on.
+• [B]POLYGON[/B] with an array of colours was nearly black with OPTION LEGACY.
+• [B]The window[/B] had the wrong size after full screen, if the MODE had changed meanwhile.
+
+
+[SIZE=4][COLOR=BLUE][B]New[/B][/COLOR][/SIZE]
+• [B]OPTION PICOMITE is much closer to a real PicoMite:[/B] its colours, MAP, BLIT buffers, SAVE IMAGE, LOAD, SAVE, FILES, RUN and messages, and FRAMEBUFFER and layers in modes 4 and 5. Drive C: is then a folder of its own, because on a PicoMite it is a USB stick.
+• [B]Tabs follow OPTION TAB[/B] on LPT1:, the console and Telnet, and OPTION TAB 10 is allowed.
+• [B]LIST ALL on LPT1:[/B] heads its pages with the name of what it lists.
+• [B]FILES[/B] no longer shows MMBasic's own settings files.
+• [B]A server says so[/B] if its port cannot be opened.
+• [B]Programs that only wait for a key[/B] use less of the processor.
+
+It is made from the source of the CMM2's RC8, with the corrections made there since.
+
+
+[SIZE=4][COLOR=BLUE][B]What to watch for[/B][/COLOR][/SIZE]
+• [B]If you go back to RC1[/B] after you have saved OPTION TAB 10, RC1 takes the options for damaged and resets them all.
+• [B]The apps are for Windows only.[/B] Those from a CMM2's SD card do not run here, and these do not run there. The games, ROMs, disks and settings are the same files on both.
+
+
+[SIZE=4][COLOR=BLUE][B]MMBasic for Linux[/B][/COLOR][/SIZE]
+There is now an MMBasic for Linux too, in the same release, so Wine is no longer needed. It shares about 98% of its code with this one, and both will be kept current. It has a post of its own.
+
+
+[SIZE=4][COLOR=BLUE][B]Testing[/B][/COLOR][/SIZE]
+1,783 checks of the conformance suite were run, and all but two passed. They are the same two as in RC1, of the neural networks, and expect a CMM2's speed and memory. The checks that need pins were left out. Every app in the zip has been started.
+
+That was all on one PC, with Windows 11. I would still like to hear from anyone with Windows 10.
+
+Please report problems here, or as an issue at https://github.com/UKTailwind/MMBasic-for-Windows/issues. Say what you typed, what you got, and which Windows you have.

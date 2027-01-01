@@ -1,10 +1,11 @@
-# How MMBasic for Windows is made
+# How MMBasic for Windows and Linux is made
 
-The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch v8-dev) on a Windows layer, as one stand-alone 64-bit exe.
+The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch v8-dev) on a Windows layer, as one stand-alone 64-bit exe. [Linux](#linux) has
+a layer of its own.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit 6f3c61f (31 December 2026: 8.00.00RC8 with the corrections for OPTION PICOMITE).
-Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 6f3c61f..`
+`core/` is the CMM2's source as of its commit 6db5846 (1 January 2027: 8.00.00RC8 with the corrections for OPTION PICOMITE, and those for tabs and LPT1:).
+Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 6db5846..`
 
 ## How it is put together
 
@@ -63,6 +64,24 @@ folder\MMBasic-for-Windows       this one
 3. `python tools/licences.py`, if a library was changed.
 4. `bash b.sh`, then the tests.
 
+## Linux
+
+`lin/` has what calls Linux, in place of `win/os*` and `win/cpu.S`: about 2,700 lines, 2 % of MMBasic's own code. All the rest is the same files as for Windows. The window, sound and gamepads go by SDL2.
+
+| | |
+|---|---|
+| `build_linux.py` | builds the program `mmbasic`, on a PC or on a Raspberry Pi 4 or 5. Between the preprocessor and the compiler it makes a `long` an `int`, as on the CMM2 |
+| `tools/sdl_linux.sh` | makes SDL2 to go inside the program. `MMB_SDL` is then its folder. Without it the computer's own `libsdl2-dev` is used, and the program needs SDL2 wherever it runs |
+| `lin/old.c` | functions that are newer than glibc 2.35, so that the program runs on a Linux from 2022 on. The build says which version it needs |
+| `tools/apps.py --linux NAME`, `--linux --own` | an app, or the modules in the program (`lin/own-x86_64`). `tools/sdk/linux` has what its library needs there |
+| `tools/linux_dist.sh PROGRAMS.zip` | the two downloads, from the Windows programs zip and the apps in `apps-linux` |
+| `bl.sh`, `al.sh`, `lt.sh`, `xs.sh` | from Git Bash, by way of WSL: the build, the apps, a test without a window, a test on hidden screens (Xvfb) |
+
+On a Linux PC: `sudo apt install gcc g++ python3 libsdl2-dev`, then `python3 build_linux.py -j 8`.
+
+The tests below run there too, with `MMB4L=1` set as `lt.sh` does. `test/xwin.py` is the window's own, `test/com.py` the serial ports', and `test/pins.py` the Raspberry Pi's connector's. **Never run that last one
+with something connected** that its outputs could harm.
+
 ## The apps
 
 `tools/apps.py NAME` copies the CMM2's `apps/NAME` into WSL and runs its own `make.py` there, with `tools/sdk` in the place of the CMM2's SDK. The services table is the
@@ -118,9 +137,9 @@ What is different from a CMM2:
 They use the CMM2's own tests as they stand, from `../CMM2V1.5` and the PicoMite's `mmbasic-conformance`, and write to `%TEMP%\mmb4w`. They run muted, with no window in front. The folders are those of the PC they were
 written on: look at the first lines of a script.
 
-| | What | State on 30 December 2026 |
+| | What | State on 1 January 2027, on Windows |
 |---|---|---|
-| `test/ct.py --tier core,cap,native -j 8` | the conformance suite, from the PicoMite's repository (`SUITE` in `ct.py` is its folder); `--tier net --skip tftp`, and `--tier net --only tftp --pre "OPTION TFTP ON"` | 75 modules, 1,768 checks: right, but for two of `nn` that expect a CMM2's speed and memory. Nine more need pins or are the PicoMite's |
+| `test/ct.py --tier core,cap,native -j 8` | the conformance suite, from the PicoMite's repository (`SUITE` in `ct.py` is its folder); `--tier net --skip tftp`, and `--tier net --only tftp --pre "OPTION TFTP ON"` | 65 modules, 1,783 checks: right, but for two of `nn` that expect a CMM2's speed and memory. Nine more need pins or are the PicoMite's |
 | `test/cases.py` | the CMM2's checks of its latest corrections (`CMM2V1.5/build/rc9_cases`, not in its repository), 15 parts at once, about a minute | 0 wrong; 11 need a board's pins or DAC |
 | `test/gold.py cmm2 -j 12 --cap 70` | programs with known output | 110 of 129 match. The others need the board's pins or an option, or their expected file is older (below) |
 | `test/edit.py`, `test/edit.py edit_fm_test`, `fm_mouse_test`, `edit_heap_test` | the editor and the file manager | all pass, but for `22_usb_drive`, which needs a USB stick at C:, and the last check of `07_new_file`, whose Z: is a network drive on this PC |
@@ -131,6 +150,8 @@ written on: look at the first lines of a script.
 | `test/arm.py -n 300` | the ARM interpreter against QEMU's (`qemu-arm` in WSL): 196 kinds of instruction with made-up numbers, bit for bit, in three ways | 825,600 runs in each, 0 wrong |
 | `test/csub.py` | CSUBs, compiled for the test (`test/csub_arm.c`): every entry of the tables, interrupts, threads, errors, CTRL-C, the library, LARGE, PicoMite mode | 109 right, 0 wrong |
 | `test/limits.py` | the CMM2's limits, and LARGE | 0 wrong |
+| `test/keep.py` | what is kept when MMBasic is closed: options, `VAR SAVE` | 0 wrong |
+| `test/scim.py`, `test/lpt.py`, `test/tabs.py` | the spreadsheet is left without a lock-up; printing to `LPT1:`; tabs by `OPTION TAB` | 0 wrong |
 | `test/reset.py` | the reset key Ctrl+Alt+R in the middle of everything; F11 and F12 in an app (`keys_raw`) | 0 wrong |
 | `test/draw.py` | the window's picture at every size against the program's own, and a DLL's own exceptions left to it | 0 wrong |
 | `test/wcmd.py`, `test/window.py` | the words that only Windows has; the window | 0 wrong |
@@ -148,4 +169,4 @@ expected files are from another version, and `inttick` because a PC does its 2,0
 
 For a fault: `bash run.sh` runs it with a log and names the addresses; `bash dbg.sh` runs it under a small debugger; `tools/where.py PID` shows where a running one is.
 
-The guide's PDF is made by `python tools/guide_pdf.py` (Python's `markdown`, and Edge).
+The guides' PDFs are made by `python tools/guide_pdf.py` and `python tools/guide_pdf.py Linux` (Python's `markdown`, and Edge).

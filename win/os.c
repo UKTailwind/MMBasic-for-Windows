@@ -37,7 +37,6 @@ static const struct { uint32_t base, size; int reset; } Map[] = {
     {0x24000000, 0x80000, 0},                   /* AXI SRAM */
     {0x30000000, 0x48000, 0},                   /* D2 RAM */
     {0x38000000, 0x80000, 0},                   /* D3 RAM */
-    {0x38800000, 0x1000, 0},                    /* backup RAM */
     {0x40000000, 0x40000, 1},                   /* registers: a reset clears them */
     {0x48000000, 0x40000, 1},
     {0x50000000, 0x3010000, 1},
@@ -72,33 +71,38 @@ const char *OsOptionText(const char *name) {
     return NULL;
 }
 
-/* the flash, 2 MB: a file, mapped where the CMM2 has it, so that what is written is kept at once. With another MMBasic
-   running it is that one's, and this one has a copy of its own that is not kept */
+/* the flash, 2 MB, and the backup RAM, which the CMM2's battery keeps (VAR SAVE): files, mapped where the CMM2 has them, so that what is written is kept at
+   once. With another MMBasic running they are that one's, and this one has copies of its own that are not kept */
 static void KeepPath(char *p, const char *home, const char *own);
-static void FlashMap(void) {
-    WCHAR w[1200]; char p[1300]; HANDLE f, m = NULL; LARGE_INTEGER n; void *at = NULL;
-    const char *o = OsOptionText("flash");
-    if(o && *o) snprintf(p, sizeof(p), "%s", o); else KeepPath(p, ".mmbasic.flash", "flash.bin");
+static void Kept(const char *p, uint32_t at, uint32_t size) {
+    WCHAR w[1200]; HANDLE f, m = NULL; LARGE_INTEGER n; void *is = NULL, *want = (void *)(uintptr_t)at;
     MultiByteToWideChar(CP_UTF8, 0, p, -1, w, 1200);
-    f = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, strstr(p, ".mmbasic.flash") ? FILE_ATTRIBUTE_HIDDEN : FILE_ATTRIBUTE_NORMAL, NULL);
+    f = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, strstr(p, ".mmbasic.") ? FILE_ATTRIBUTE_HIDDEN : FILE_ATTRIBUTE_NORMAL, NULL);
     if(f != INVALID_HANDLE_VALUE) {
         GetFileSizeEx(f, &n);
-        if(n.QuadPart != 0x200000) {
-            uint8_t *b = malloc(0x200000); DWORD g;
-            memset(b, 0xFF, 0x200000);
-            SetFilePointer(f, 0, NULL, FILE_BEGIN); WriteFile(f, b, 0x200000, &g, NULL); SetEndOfFile(f);
+        if(n.QuadPart != size) {
+            uint8_t *b = malloc(size); DWORD g;
+            memset(b, 0xFF, size);
+            SetFilePointer(f, 0, NULL, FILE_BEGIN); WriteFile(f, b, size, &g, NULL); SetEndOfFile(f);
             free(b);
         }
-        if((m = CreateFileMappingW(f, NULL, PAGE_READWRITE, 0, 0, NULL)) != NULL) at = MapViewOfFileEx(m, FILE_MAP_WRITE, 0, 0, 0, (void *)0x08000000);
+        if((m = CreateFileMappingW(f, NULL, PAGE_READWRITE, 0, 0, NULL)) != NULL) is = MapViewOfFileEx(m, FILE_MAP_WRITE, 0, 0, 0, want);
     } else {
         f = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
-        if(f != INVALID_HANDLE_VALUE && (m = CreateFileMappingW(f, NULL, PAGE_WRITECOPY, 0, 0, NULL)) != NULL) at = MapViewOfFileEx(m, FILE_MAP_COPY, 0, 0, 0, (void *)0x08000000);
+        if(f != INVALID_HANDLE_VALUE && (m = CreateFileMappingW(f, NULL, PAGE_WRITECOPY, 0, 0, NULL)) != NULL) is = MapViewOfFileEx(m, FILE_MAP_COPY, 0, 0, 0, want);
     }
-    if(!at) {
-        OsLog("flash file %s: error %lu", p, GetLastError());
-        if(!VirtualAlloc((void *)0x08000000, 0x200000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) OsFatal("The memory at 08000000 is not free.");
-        memset((void *)0x08000000, 0xFF, 0x200000);
+    if(!is) {
+        char t[80];
+        OsLog("%s: error %lu", p, GetLastError());
+        if(!VirtualAlloc(want, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) { sprintf(t, "The memory at %08X is not free.", at); OsFatal(t); }
+        memset(want, 0xFF, size);
     }
+}
+static void FlashMap(void) {
+    char p[1300]; const char *o = OsOptionText("flash");
+    if(o && *o) snprintf(p, sizeof(p), "%s", o); else KeepPath(p, ".mmbasic.flash", "flash.bin");
+    Kept(p, 0x08000000, 0x200000);
+    KeepPath(p, ".mmbasic.vars", "vars.bin"); Kept(p, 0x38800000, 0x10000);
 }
 static void KeepRoom(int on);
 /* OPTION MEMORY LARGE's three parts: their addresses are kept from the start, the memory is there only while it is asked for */

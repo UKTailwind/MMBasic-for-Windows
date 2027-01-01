@@ -1,13 +1,14 @@
-# MMBasic for Windows
+# MMBasic for Windows and Linux
 
-The BASIC of the Colour Maximite 2, in a window on your PC. One file, `MMBasic.exe`: nothing to install.
+The BASIC of the Colour Maximite 2, in a window on your PC. One file, `MMBasic.exe` on Windows and `mmbasic` on Linux: nothing to install.
 
 ![The prompt](guide/prompt.png)
 
 - **The same MMBasic as the Colour Maximite 2 (CMM2)**, version 8, made from the same source: graphics, sprites, sound, the editor, threads, SQL, the network.
 - **Runs programs for the CMM2 as they are**, many for the PicoMite, and those for the older MMBasic for Windows.
+- **One source** for Windows, Linux and the CMM2's own firmware. What is corrected in one is corrected in the others.
 - **Runs the CMM2's apps**: emulators from a ZX81 to an Amiga and a 386 PC, games, a word processor, a spreadsheet, a web browser, a C compiler and more.
-- **Uses the PC's own** drives, sound, gamepads, mouse, COM ports and network.
+- **Uses the PC's own** drives, sound, gamepads, mouse, serial ports and network.
 
 Real pins, `I2C`, `SPI` and the like are not there, as a PC has none.
 
@@ -15,13 +16,28 @@ Real pins, `I2C`, `SPI` and the like are not there, as a PC has none.
 
 From the [latest release](https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest):
 
-| File | |
+| For Windows | |
 |---|---|
 | `MMBasic.exe` | all of MMBasic. Double-click it |
 | `MMBasic_for_Windows_Programs.zip` | the apps, with the files they need. Unzip it into `Documents\MMBasic` |
 | `MMBasic_for_Windows_Guide.pdf` | the guide |
 
-It needs 64-bit Windows, and has been tried on Windows 11. The exe is not signed, so the first time Windows may warn of an unknown publisher: *More info*, then *Run anyway*.
+| For Linux PCs | |
+|---|---|
+| `MMBasic_for_Linux_PC.tar.gz` | MMBasic, the apps and the guide in one file |
+| `MMBasic_for_Linux_PC_program_only.tar.gz` | MMBasic alone, for those who have the apps |
+| `MMBasic_for_Linux_Guide.pdf` | the guide |
+
+On Linux, one line in a terminal puts it all in place and in the menu:
+
+```
+tar xzf ~/Downloads/MMBasic_for_Linux_PC.tar.gz -C ~ && ~/mmbasic/mmbasic -menu
+```
+
+It needs a 64-bit Intel or AMD PC of about 2009 or later, and a Linux from 2022 or later, such as Linux Mint 21 or Ubuntu 22.04. It has been tried on Linux Mint 27.
+A version for the Raspberry Pi 4 and 5 is in testing: its source is here, but there is no download yet.
+
+On Windows it needs a 64-bit one, and has been tried on Windows 11. The exe is not signed, so the first time Windows may warn of an unknown publisher: *More info*, then *Run anyway*.
 
 This is a release candidate, 8.00.00RC2. Please report what does not work in [Issues](https://github.com/UKTailwind/MMBasic-for-Windows/issues).
 
@@ -29,7 +45,7 @@ This is a release candidate, 8.00.00RC2. Please report what does not work in [Is
 
 | | |
 |---|---|
-| [MMBasic for Windows User Guide](MMBasic_for_Windows_Guide.md) | how to start it, what it can do, what is different on a PC |
+| [MMBasic for Windows User Guide](MMBasic_for_Windows_Guide.md), [MMBasic for Linux User Guide](MMBasic_for_Linux_Guide.md) | how to start it, what it can do, what is different on a PC |
 | [Colour Maximite 2 User Manual](https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/Colour_Maximite_2_User_Manual.pdf) | every command and function |
 | [App User Guide](https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/Colour_Maximite_2_App_User_Guide.pdf) | how to use each app |
 | [How it is made](SOURCE.md) | the source, building it, and the tests |
@@ -37,5 +53,5 @@ This is a release candidate, 8.00.00RC2. Please report what does not work in [Is
 ## Licence
 
 MMBasic is copyright Geoff Graham, Peter Mather and Gerry Allardice, under the terms in [LICENSE](LICENSE). The libraries in it have their own, all in
-[data/licences.txt](data/licences.txt). Each app has its own too, many of them the GNU GPL: the programs zip has them in `licences`, and its `README.txt` says where
+[data/licences.txt](data/licences.txt). Each app has its own too, many of them the GNU GPL: they come with the apps, in `licences`, and the apps' `README.txt` says where
 the source of each is.

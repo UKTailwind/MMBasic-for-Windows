@@ -11,7 +11,7 @@ CMM2's firmware. So the language, the graphics, the sound, the editor and the ne
 written on one runs on the other.
 
 It is one file, `MMBasic.exe`. There is nothing to install, and no other file is needed. It needs 64-bit Windows. It also
-runs [on Linux, with Wine](#on-linux-with-wine).
+runs [on Linux](#on-linux).
 
 You can use it:
 
@@ -33,7 +33,7 @@ This guide explains how to run it, what it can do and what is different on a PC.
 These links always open the newest version.
 
 - [What it can do](#what-it-can-do)
-- [Getting started](#getting-started), and [on Linux, with Wine](#on-linux-with-wine)
+- [Getting started](#getting-started), and [on Linux](#on-linux)
 - [The window](#the-window)
 - [The editor and the file manager](#the-editor-and-the-file-manager)
 - [Drives and files](#drives-and-files)
@@ -134,48 +134,12 @@ MMBasic.exe "C:\my programs\clock.bas" 24 hours
 You can have several MMBasics open together. The first one keeps the options. The others start with a copy of them, and what they
 change is not kept.
 
-### On Linux, with Wine
+### On Linux
 
-MMBasic for Windows also runs on Linux, by means of [Wine](https://www.winehq.org), which runs Windows programs there. It needs a PC with a 64-bit Intel or AMD
-processor, so not a Raspberry Pi. On Ubuntu:
+There is a version of its own for Linux PCs, [MMBasic for Linux][linguide], and it is the one to use there. It needs nothing but its one file, and has the same commands and apps. It is in the
+same [release][release] as this one.
 
-**Install Wine:**
-
-```
-sudo apt install wine
-```
-
-**Go to the folder that `MMBasic.exe` is in, and start it:**
-
-```
-cd ~/Downloads
-wine MMBasic.exe
-```
-
-The first time, Wine makes its own folder, `.wine`, in your home folder. That takes about ten seconds. After that MMBasic starts at once.
-
-**If you want the apps, unzip them** into drive `A:`, which is the folder `MMBasic` in your Documents:
-
-```
-mkdir -p ~/Documents/MMBasic
-unzip MMBasic_for_Windows_Programs.zip -d ~/Documents/MMBasic
-```
-
-Then `RUN "roms.bas"` in MMBasic fetches the ROMs, as on Windows.
-
-| On Linux | |
-|---|---|
-| **A program at the start** | name it with its Linux path: `wine MMBasic.exe ~/programs/clock.bas` |
-| **Another folder as drive A:** | `wine MMBasic.exe -home ~/basic` |
-| **All of Linux's files** | are on drive `Z:`. Your home folder is `Z:/home/`*you* |
-| **The options** | are in `~/.wine/drive_c/users/`*you*`/AppData/Local/MMBasic` |
-| **Servers** | Linux keeps the ports below 1024 for its administrator. So give a web server a higher one, such as `OPTION TCP SERVER PORT 8080`. `OPTION TELNET CONSOLE ON` and `OPTION TFTP ON` do nothing there but say that the port cannot be opened, as theirs are 23 and 69. For telnet, start MMBasic with `-port 2323` instead |
-| **`SYSTEM`** | runs the Windows commands that Wine has, not Linux's |
-| **Lines with `err:` in the terminal** | are Wine's own notes, and do no harm. To be without them: `WINEDEBUG=-all wine MMBasic.exe` |
-
-This was tried with Wine 10 on Ubuntu 26.04, in Windows' own Linux (WSL): the conformance suite gave the same result as on Windows, but for the
-TFTP server, the keyboard was right, and every app started.
-Not tried there yet: the sound by ear, gamepads, COM ports, printing, and other kinds of Linux.
+`MMBasic.exe` also runs on Linux by means of Wine, as before: `wine MMBasic.exe`. Linux's files are then on drive `Z:`.
 
 ## The window
 
@@ -455,7 +419,7 @@ They are recognised only where a program would otherwise stop with an error. A C
 | no sound | MMBasic plays to Windows' default output. Check which one that is, and the volume mixer |
 | nobody else can reach your web server | allow MMBasic in Windows' firewall |
 | a program does not stop with Ctrl+C | it has turned the key off. Close the window |
-| the options are in a muddle | close MMBasic and delete `flash.bin` (see [Where things are kept](#where-things-are-kept)). Your programs are not touched, but `VAR SAVE` and the flash slots are lost |
+| the options are in a muddle | close MMBasic and delete `flash.bin` (see [Where things are kept](#where-things-are-kept)). Your programs are not touched, but the flash slots are lost |
 
 ## Options on the command line
 
@@ -479,7 +443,8 @@ They come before the program's name, if there is one.
 | | |
 |---|---|
 | your programs | `Documents\MMBasic` |
-| the options, `VAR SAVE` and the flash slots | `flash.bin` in `%LOCALAPPDATA%\MMBasic` |
+| the options and the flash slots | `flash.bin` in `%LOCALAPPDATA%\MMBasic` |
+| the variables of `VAR SAVE` | `vars.bin` there |
 | the window's place, the memory and the starting folder | `settings.txt` there |
 
 To remove MMBasic, delete the exe and those two folders. Nothing is put in the registry.
@@ -494,6 +459,8 @@ speed and memory. The CMM2's own programs with recorded output, its editor scrip
 So far that was on one PC with Windows 11. These have not been tried yet: Windows 10, other PCs, and playing with Xbox and PlayStation pads. If something
 does not work, say what you typed, what you got and which Windows you have. Starting with `-log notes.txt` makes a file that helps.
 
+[linguide]: https://github.com/UKTailwind/MMBasic-for-Windows/blob/main/MMBasic_for_Linux_Guide.md
+[release]: https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest
 [manual]: https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/Colour_Maximite_2_User_Manual.pdf
 [apps]: https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/Colour_Maximite_2_App_User_Guide.pdf
 [threads]: https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/MMBasic_Threads_User_Manual.pdf

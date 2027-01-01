@@ -247,7 +247,12 @@ const char *OsHomeDir(void) {                   /* -home folder, or Documents/MM
     static char home[1100]; const char *o = OsOptionText("home"); char t[PATH_MAX];
     if(*home) return home;
     if(o && *o) { mkdir(o, 0777); snprintf(home, 1000, "%.999s", realpath(o, t) ? t : o); }
-    else { Documents(home, 1000); mkdir(home, 0755); strcat(home, "/MMBasic"); mkdir(home, 0777); }
+    else {
+        Documents(home, 1000); mkdir(home, 0755); strcat(home, "/MMBasic");
+        const char *u = getenv("HOME"); struct stat b;      /* the download has its programs in Documents/MMBasic, whatever that folder is called in this computer's language */
+        if(stat(home, &b) && u && snprintf(t, sizeof(t), "%s/Documents/MMBasic", u) < 1000 && !stat(t, &b) && S_ISDIR(b.st_mode)) strcpy(home, t);
+        mkdir(home, 0777);
+    }
     return home;
 }
 #define DRIVES 22                               /* D: to Y: */

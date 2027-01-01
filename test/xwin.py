@@ -178,7 +178,8 @@ def clipboard(port):
 def full(port):                                 # with a window manager, of a kind
     k = Desk("1920x1080"); w = tie(subprocess.Popen([helper("w"), "wm"], env=k.env, stdout=subprocess.PIPE)); w.stdout.readline(); r = Run(k, port=port); r.read(3); a = r.place(); check("a desktop with a bar and titles: 800 x 600 whole", a[2:] == [800, 600] and "810 x 635 outside" in r.logged(), (a, r.logged()[-400:]))
     r.cmd("MODE 7,12"); time.sleep(.5); a = r.place(); check("320 x 240: twice", a[2:] == [1280, 960], a); r.key("alt+Return"); time.sleep(.8); f = r.place(); r.shot("full.png"); r.key("alt+Return"); time.sleep(.8); g = r.place(); check("Alt+Enter: full screen, and back", f == [0, 0, 1920, 1080] and g == a, (a, f, g))
-    r.key("alt+Return"); time.sleep(.8); r.cmd("MODE 1,8"); time.sleep(.5); f = r.place(); r.key("alt+Return"); time.sleep(.8); g = r.place(); check("another MODE meanwhile", f == [0, 0, 1920, 1080], (f, g)); check("... and its size after", g[2:] == [800, 600], g); r.close()
+    r.key("alt+Return"); time.sleep(.8); r.cmd("MODE 1,8"); time.sleep(.5); f = r.place(); r.key("alt+Return"); time.sleep(.8); g = r.place(); check("another MODE meanwhile", f == [0, 0, 1920, 1080], (f, g)); check("... and its size after", g[2:] == [800, 600], g)
+    k.do("windowsize", "--sync", r.w, 700, 500); time.sleep(1.5); r.key("alt+Return"); time.sleep(.8); f = r.place(); r.key("ctrl+alt+Return"); time.sleep(1.1); g = r.place(); check("Ctrl+Alt+Enter in the full screen: the best size", f == [0, 0, 1920, 1080] and g[2:] == [800, 600], (f, g)); r.close()
     r = Run(k, port=port, size="1280x720"); r.read(3); r.cmd("MODE 16,8"); time.sleep(.5); a = r.place(); check("1920 x 1080 on a monitor of that size: made smaller, not full screen", a[2] < 1920 and a[3] <= 1080 - 40 - 35 and abs(a[2] / a[3] - 16 / 9) < .01, a); r.close(); w.kill(); k.close()
 def pads(port):
     r = Run(port=port, args=["-testpad"]); time.sleep(1.5); r.read(.5); bas(r, "g.bas", 'PRINT DEVICE(GAMEPAD 3,T);DEVICE(GAMEPAD 4,T)\nt=TIMER\nDO\nFOR c=3 TO 4\ns=s OR DEVICE(GAMEPAD c,B)\nNEXT\nLOOP UNTIL TIMER-t>2500\nPRINT "seen ";HEX$(s)\n'); o = r.cmd('RUN "g.bas"', 6); check("a controller's buttons", re.search(r"seen [0-9A-F]*7DFF", o), o); r.close()
@@ -203,7 +204,9 @@ def window(port):
     if q: g = [int(x) for x in re.findall(r"Absolute upper-left [XY]:\s+(-?\d+)", subprocess.run(["xwininfo", "-id", q[0]], env=k.env, capture_output=True, text=True).stdout)]; k.do("mousemove", g[0] + 260, g[1] + 73); time.sleep(.2); k.do("click", 1); time.sleep(.6)
     ended = r.p.poll()
     check("OK: it closes", ended == 0, ended); r.close()
-    r = Run(k, home=home, port=port); r.read(3); e = r.place(); check("the size too", d == e and d[2:] == [700, 500], (d, e)); r.close(); shutil.rmtree(home); os.makedirs(home)
+    r = Run(k, home=home, port=port); r.read(3); e = r.place(); check("the size too", d == e and d[2:] == [700, 500], (d, e))
+    r.key("ctrl+alt+Return"); time.sleep(.5); e = r.place(); check("Ctrl+Alt+Enter: the best size again", e[2:] == a[2:], (a, e)); time.sleep(1.6); r.cmd("Print 1"); r.close(); r = Run(k, home=home, port=port); r.read(3); e = r.place(); check("which is kept", e[2:] == a[2:], (a, e))
+    r.close(); shutil.rmtree(home); os.makedirs(home)
     k.close()
 
 # ---- the sound, as SDL hands it on: written to a file instead (SDL's disk driver)

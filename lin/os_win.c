@@ -498,6 +498,14 @@ static void Reset(void) {
 }
 static void Close(void) { const char *q = OsCloseQuestion(); if(!q || Question(q, 1)) OsExit(0); }
 
+static void BestSize(void) {                    /* Ctrl+Alt+Enter: the size MMBasic chooses, after one's own */
+    if(Bare) return;
+    Sized = 0; PlacedAt = Ms();                 /* (kept, when it has settled) */
+    if(FullScreen) { SetFull(0); return; }      /* (it gets that size in a moment) */
+    if(SDL_GetWindowFlags(Win) & SDL_WINDOW_MAXIMIZED) { SDL_RestoreWindow(Win); SetAt = Left = Ms(); return; }
+    SizeFor(NatW, NatH);
+}
+
 /* ---- the events ---- */
 static void KeyEvent(const SDL_KeyboardEvent *k) {
     if(OsOptionText("testkeys")) OsLog("key %d %X sym %X mods %X", k->type == SDL_KEYDOWN, k->keysym.scancode, k->keysym.sym, Mods);
@@ -506,6 +514,7 @@ static void KeyEvent(const SDL_KeyboardEvent *k) {
     if(on) KeysCheck();
     ctrl = Mods & 0x11; shift = Mods & 0x22; alt = Mods & 0x04;
     if(u == SDL_SCANCODE_F4 && alt) { if(on) Close(); return; }
+    if(u == SDL_SCANCODE_RETURN && alt && ctrl && !(Mods & 0x40)) { if(on) { BothOn = 0; BestSize(); } return; }
     if(u == SDL_SCANCODE_RETURN && alt && !(Mods & 0x40)) { if(on) SetFull(!FullScreen); return; }
     if(s == SDLK_r && ctrl && (Mods & 0x44)) { if(on) { AllUp(); BothOn = 0; Reset(); } return; }
     if(on && (s == SDLK_v || s == SDLK_c) && ctrl && shift && !alt) { if(s == SDLK_v) PasteText(); else CopyPicture(); return; }
