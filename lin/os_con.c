@@ -94,7 +94,6 @@ static void *Keys(void *a) {
 }
 static struct termios Old; static volatile int Raw;
 void OsConsoleRestore(void) { if(Raw) { Raw = 0; tcsetattr(0, TCSANOW, &Old); if(write(1, "\r\n", 2)) {} } }
-static void Ended(int s) { OsConsoleRestore(); _exit(128 + s); }
 void OsConsoleStart(void) {
     const char *p = OsOptionText("port");
     if(OsOptionText("console")) {
@@ -103,7 +102,6 @@ void OsConsoleStart(void) {
             struct termios t = Old;
             cfmakeraw(&t);
             Raw = 1; atexit(OsConsoleRestore); tcsetattr(0, TCSANOW, &t);
-            signal(SIGTERM, Ended); signal(SIGHUP, Ended);
         }
         OsThread(Keys, NULL);
     }

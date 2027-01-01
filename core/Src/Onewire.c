@@ -523,7 +523,7 @@ void ow_writeBit(int pin, int bit) {
 	if (bit) {
 		// Write '1' bit
         PinSetBit(pin, LATCLR);										// drive pin low
-        uSec(10);
+        uSec(WinPinsThere() ? 4 : 10);                              // (Linux adds 5 us: under the 15 that a 1 may take)
 		PinSetBit(pin, LATSET);										// release the bus
 		uSec(56);													// wait 64Sec
 	} else {
@@ -543,10 +543,9 @@ int ow_readBit(int pin) {
 	int result;
 	if(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)
 		PinSetBit(pin, ODCSET);
-		PinSetBit(pin, LATCLR);
-		uSec(2);
+		PinSetBit(pin, LATCLR);                                     // (low for 5 to 8 us, and read within the 15 that a sensor promises)
 		PinSetBit(pin, LATSET);
-		uSec(7);
+		uSec(1);
 		result = PinRead(pin);
 		uSec(55);
 		return result;

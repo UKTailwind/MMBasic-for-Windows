@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """pins.py [-out] [part ...]: a Raspberry Pi's connector, with nothing connected to it. Without -out no pin is ever driven: the inputs are changed by their
 pull resistors alone (Raspberry Pi's own tool pinctrl changes them while MMBasic has the pins). -out: pins are driven too, PWM and lamps' pulses among them.
-Parts: in edges ports refuse (without -out), out pwm irq2 lamps soft (with it). Muted, no window."""
+Parts: in edges ports refuse (without -out), out pwm irq2 lamps soft (with it); shapes: the
+pulses as a spare pulse machine of the Pi 5 records them (piocap.c). Muted, no window."""
 import os, re, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
 from conport import Con; from job import EXENAME
@@ -69,11 +70,11 @@ if OUT:                                          # ---- from here pins are drive
 if OUT and part("out"):
     seen = []
     def look(): 
-        time.sleep(1.2); seen.append(levels()); time.sleep(1); seen.append(levels()); time.sleep(1); seen.append(levels())
+        time.sleep(.6); seen.append(levels()); time.sleep(1); seen.append(levels()); time.sleep(1); seen.append(levels())
     basic("Dim integer i, k, p(%d) = (%s)\nFor i = 0 To %d : SetPin p(i), DOUT : Pin(p(i)) = 1 : Next\nPause 1000\nFor i = 0 To %d : Pin(p(i)) = 0 : Next\nPause 1000\nFor i = 0 To %d : Pin(p(i)) = i And 1 : Next\nPause 1000" % (len(D) - 1, ",".join(map(str, D)), len(D) - 1, len(D) - 1, len(D) - 1), during=look)
     for k, w in enumerate((lambda i: 1, lambda i: 0, lambda i: i & 1)): b = [p for i, p in enumerate(D) if seen[k][GPIO[p]] != ("op", bool(w(i)))]; check("every output %s" % ("high", "low", "one after another")[k], str(b), r"\[\]")
-    basic("New" if False else "Print 1"); check("a new program finds them inputs again", str([p for p in D if levels()[GPIO[p]][0] == "op"]), r"\[\]")
-    check("open drain: up by its pull, and down", basic("SetPin 11, OOUT, PULLUP\nPin(11) = 1 : Pause 2 : Print Pin(11);\nPin(11) = 0 : Pause 2 : Print Pin(11)"), " *1 +0")
+    basic("Print 1"); check("a new program finds them inputs again", str([p for p in D if levels()[GPIO[p]][0] == "op"]), r"\[\]")
+    check("open drain: up by its pull, and down", basic("SetPin 11, OOUT\nPin(11) = 1 : Pause 1000 : Print Pin(11);\nPin(11) = 0 : Pause 2 : Print Pin(11)", during=lambda: (time.sleep(.5), pull(11, "pu"))), " *1 +0")
     check("the time of a write, in us (under 6)", basic("Dim integer i\nDim float t\nSetPin 11, DOUT\nTimer = 0\nFor i = 1 To 20000 : Pin(11) = i And 1 : Next\nt = Timer\nPrint t / 20 < 6"), " *1")
     got = []
     def pu(): time.sleep(1.1); got.append(shape(11, .9))
@@ -86,14 +87,14 @@ if OUT and part("pwm"):
     basic("PWM 1, 500, 25, 50, 75\nPWM 2, 2000, 10, 90\nPause 5000", during=pw)
     for p, f, d in ((12, 500, 25), (22, 500, 50), (29, 500, 75), (36, 2000, 10), (31, 2000, 90)):
         check("PWM pin %d: %d Hz, %d %%" % (p, f, d), "ok" if abs(got[p][0] - f) < f * .04 + 2 and abs(got[p][1] - d) < 2 else "%.0f Hz %.1f %%" % got[p], "ok")
-    def p2(): time.sleep(1); got[0] = [shape(12, .3)]; time.sleep(.8); got[0].append(shape(12, .3)); time.sleep(.9); got[0].append(shape(12, .3)); time.sleep(.9); got[0].append(shape(12, .3))
+    def p2(): time.sleep(1); got[0] = [shape(12, .3)]; time.sleep(.8); got[0].append(shape(12, .3)); time.sleep(.65); got[0].append(shape(12, .3)); time.sleep(1.1); got[0].append(shape(12, .3))
     basic("PWM 1, 100000, 30\nPause 1500\nPWM 1, 100000, 100\nPause 1000\nPWM 1, 100000, 0\nPause 1000\nPWM 1, 1000000, 60\nPause 1500\nPWM 1, STOP", during=p2)
     for k, (n, d) in enumerate((("100 kHz, 30 %", 30), ("100 %", 100), ("0 %", 0), ("1 MHz, 60 %", 60))): check("PWM " + n, "ok" if abs(got[0][k][1] - d) < 3 else "%.1f %%" % got[0][k][1], "ok")
     check("and then an input again", levels()[18][0], "ip|no|a.")
     def sv(): time.sleep(1); got[1] = shape(36, .5)
     basic("Servo 2, 1.5\nPause 2500", during=sv); check("SERVO: 50 Hz, 1.5 ms", "ok" if abs(got[1][0] - 50) < 4 and abs(got[1][1] - 7.5) < 1 else "%.0f Hz %.2f %%" % got[1], "ok")
 if OUT and part("lamps"):
-    check("512 WS2812 lamps in 15 ms", basic("Dim integer a(511)\nDim float t\nTimer = 0\nBitbang WS2812 O, 11, 512, a()\nt = Timer\nPrint t > 13 And t < 25"), " *1")
+    check("512 WS2812 lamps in 15 ms", basic("Dim integer a(511)\nDim float t\nTimer = 0\nBitbang WS2812 O, 11, 512, a()\nt = Timer\nPrint t; t > 14 And t < 25"), ".* 1")
 if OUT and part("spi"):
     for u, w in (("pu", 255), ("pd", 0)):
         def m(): time.sleep(.8); pull(21, u)
@@ -104,6 +105,41 @@ if OUT and part("i2c"):
 if OUT and part("onewire"):
     check("one-wire: nobody there", basic("SetPin 11, OFF\nOneWire Reset 11\nPrint MM.OneWire"), " *0")
     check("a DS18B20 that is not there", basic("Print TEMPR(11)"), " *1000")
+if OUT and part("shapes"):
+    CAP = os.path.join(HOME, "piocap"); subprocess.run(["gcc", "-O2", "-o", CAP, os.path.join(HERE, "piocap.c")], check=True)
+    def cap(pin, *a): return subprocess.run([CAP, str(GPIO[pin])] + [str(x) for x in a], capture_output=True, text=True).stdout.strip()
+    def shoot(text, *shots, up=0):               # the program, and what was recorded: (at so many seconds, pin, piocap's figures ...); up: a pin to be held up before each
+        r = []
+        def f():
+            t = time.time()
+            for at, pin, *a in shots:
+                time.sleep(max(0, t + at - time.time()))
+                if up: pull(up, "pu")
+                r.append(cap(pin, *a))
+        basic(text, during=f); return r
+    def near(g, w, by): return "ok" if len(g) >= len(w) and all(abs(x - y) <= by for x, y in zip(g, w)) else str(g)
+    def ns(l): return [int(x) for x in l.split()] if re.fullmatch(r"[\d ]+", l) else [0]
+    g = shoot("PWM 1, 1000000, 60\nPause 900\nPWM 1, 100000, 30\nPause 900", (.5, 12, 1), (1.4, 12, 10))
+    check("1 MHz, 60 %: 600 and 400 ns", near(ns(g[0]), [600, 400], 20), "ok"); check("100 kHz, 30 %: 3 and 7 us", near(ns(g[1]), [3000, 7000], 100), "ok")
+    Z = [int(b) for b in "101001011"]            # the lamps' first bits, green &hA5 and red &hF0; each type's times as the CMM2's (a 0's low time is a little longer)
+    for k, one, zero in (("O", (650, 550), (300, 900)), ("B", (750, 400), (350, 800)), ("S", (550, 550), (250, 850)), ("W", (600, 600), (300, 900))):
+        g = shoot("Dim integer i, a(1) = (&hF0A500, 0)\nFor i = 1 To 160 : Bitbang WS2812 %s, 11, 1, a(0) : Pause 5 : Next" % k, (.5, 11, 10))
+        check("WS2812 %s: each bit's times" % k, near(ns(g[0]), sum((list(one if b else zero) for b in Z), []), 60), "ok")
+    for m in range(4):                           # (three shots: one may begin in the middle of a byte)
+        rise = m in (0, 3); got = []
+        for l in shoot("SPI Open 200000, %d, 8\nTimer = 0\nDo While Timer < 900 : SPI Write 1, &hA5 : Pause 2 : Loop\nSPI Close" % m, *((t, 21, 100, 3, 3) for t in (.3, .5, .7))):
+            d = [int(x) for x in l]; b = [d[i] >> 1 & 1 for i in range(len(d)) if (d[i] >> 2 & 1) == rise and (d[i - 1] >> 2 & 1 if i else 0) != rise]
+            got.append("".join(map(str, b)))
+        check("SPI mode %d: &hA5 at the clock's %s" % (m, "rise" if rise else "fall"), " ".join(got), ".*1?0100101.*")
+    got = []
+    for l in shoot("I2C Open 100, 100\nTimer = 0\nDo While Timer < 1200 : I2C Write &h51, 0, 1, &h3C : Pause 2 : Loop\nI2C Close", *((t, 3, 300, 2, -1) for t in (.3, .5, .7, .9))):
+        d = [int(x) for x in l]; got.append(("S" if d and d[0] == 2 else "-") + "".join(str(d[i] & 1) for i in range(1, len(d)) if d[i] & 2 and not d[i - 1] & 2))
+    check("I2C: start, address &h51, no answer, stop", " ".join(got), ".*S1010001010.*")
+    L = [x[1] / 1000 if len(x) > 1 else 0 for x in map(ns, shoot("Dim integer i, a(250), b(250)\nFor i = 0 To 250 : a(i) = 255 : Next\nTimer = 0\nDo While Timer < 1000 : OneWire Read 11, 0, 240, b() : Loop\nTimer = 0\nDo While Timer < 1000 : OneWire Write 11, 0, 240, a() : Loop", *((t, 11, 100) for t in (.4, .6, .8, 1.5, 1.7, 1.9)), up=11))]
+    check("one-wire: a read's low time, 1 to 9 us", "ok" if 1 <= sorted(L[:3])[1] < 9 else str(L), "ok"); check("one-wire: a 1's low time, 1 to 13 us", "ok" if 1 <= sorted(L[3:])[1] < 13 else str(L), "ok"); print("    (us: %s)" % L)
+if OUT and part("quit"):
+    basic("SetPin 11, DOUT : Pin(11) = 1\nSetPin 37, DOUT : Pin(37) = 0\nPWM 1, 1000, 50, 50\nPWM 2, 1000, 50, 50\nSPI Open 100000, 0, 8"); L = levels(); b = [p for p in D if L[GPIO[p]][0] not in ("ip", "no")]
+    c.send("QUIT\r"); time.sleep(1); L = levels(); check("QUIT: inputs again (%d were not)" % len(b), str([p for p in D if L[GPIO[p]][0] not in ("ip", "no")]), r"\[\]")
 c.close(); L = open(LOG, errors="replace").read()
 if "fault" in L: print("WRONG: a fault in the log"); bad += 1
 print("%d wrong" % bad); sys.exit(1 if bad else 0)

@@ -31,7 +31,7 @@ uint64_t OsMicrosOf(uint64_t ns);
 static int Pi = -1, Chip = -1, Denied, Fd[N], Ep = -1;
 static uint8_t On[N];                           /* the edges asked for */
 static volatile uint8_t Lvl[N]; static volatile uint32_t Count[N]; static uint32_t Seq[N]; static int Over[N];
-static pthread_mutex_t Lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t Lock = PTHREAD_MUTEX_INITIALIZER; static volatile int Ending;
 volatile int OsPinNews;
 #define RING 1024
 static OsEdge Ring[RING]; static volatile uint32_t Rh, Rt;
@@ -120,7 +120,7 @@ static const char *SetLine(int g, int mode, int pull, int level, int edges) {   
 }
 const char *OsPinSet(int g, int mode, int pull, int level, int edges) {
     const char *r;
-    pthread_mutex_lock(&Lock); r = SetLine(g, mode, pull, level, edges); pthread_mutex_unlock(&Lock);
+    pthread_mutex_lock(&Lock); r = Ending && mode > OSPIN_IN ? "MMBasic is ending" : SetLine(g, mode, pull, level, edges); pthread_mutex_unlock(&Lock);
     return r;
 }
 void OsPinPut(int g, int level) { struct gpio_v2_line_values v = {level != 0, 1}; ioctl(Fd[g], GPIO_V2_LINE_SET_VALUES_IOCTL, &v); }
@@ -191,11 +191,11 @@ static void Exec(int i, uint16_t instr) { struct rp1_pio_sm_exec_args a = {i, in
 static void Put(int i, uint32_t v) { struct rp1_pio_sm_put_args a = {i, 1, 0, v}; ioctl(PioFd, PIO_IOC_SM_PUT, &a); }
 static void Empty(int i) { struct rp1_pio_sm_clear_fifos_args a = {i}; ioctl(PioFd, PIO_IOC_SM_CLEAR_FIFOS, &a); }
 static int Machine(int i, int g, int at, int n, uint32_t div, uint32_t exec, uint32_t shift, int sidebits) {     /* set up for the line, not yet running */
-    struct rp1_gpio_init_args gi = {g}; struct rp1_pio_sm_set_pindirs_args d = {i, 0, 1u << g, 1u << g}; struct rp1_pio_sm_set_pins_args v = {i, 0, 0, 1u << g};
+    struct rp1_gpio_init_args gi = {g}; struct rp1_gpio_set_function_args fn = {g, RP1_GPIO_FUNC_PIO}; struct rp1_pio_sm_set_pindirs_args d = {i, 0, 1u << g, 1u << g}; struct rp1_pio_sm_set_pins_args v = {i, 0, 0, 1u << g};
     struct rp1_pio_sm_init_args s = {i, at, {div, exec | (uint32_t)(at + n - 1) << 12 | (uint32_t)at << 7, shift | 1u << 18 | 1u << 19, (uint32_t)g << 10 | (uint32_t)sidebits << 29}};
     ioctl(PioFd, PIO_IOC_SM_SET_PINS, &v); ioctl(PioFd, PIO_IOC_SM_SET_PINDIRS, &d);
     if(ioctl(PioFd, PIO_IOC_SM_INIT, &s) < 0) return 0;
-    return ioctl(PioFd, PIO_IOC_GPIO_INIT, &gi) >= 0;
+    return ioctl(PioFd, PIO_IOC_GPIO_INIT, &gi) >= 0 && ioctl(PioFd, PIO_IOC_GPIO_SET_FUNCTION, &fn) >= 0;           /* (the first makes the pin an input, the second gives it to the machine) */
 }
 static void Force(int g, int over) { struct rp1_gpio_set_args a = {g, over}; ioctl(PioFd, PIO_IOC_GPIO_SET_OUTOVER, &a); }        /* 0 the machine's, 2 low, 3 high */
 static void Level(int g) {
@@ -286,16 +286,19 @@ const char *OsPulses(int g, const uint8_t *p, int n, int a, int b, int c) {     
     else {
         const uint16_t code[4] = {0x6021 | (c - 1) << 8, 0x1023 | (a - 1) << 8, 0x1000 | (b - 1) << 8, 0xA042 | (b - 1) << 8};
             /* bit: out x, 1 side 0 | jmp !x, off side 1 | jmp bit side 1 | off: nop side 0 */
-        struct rp1_pio_sm_config_xfer_args x = {i, RP1_PIO_DIR_TO_SM, 4096, 2}; struct rp1_pio_sm_clear_fifos_args dr = {i}; struct rp1_gpio_set_function_args back = {g, 5};
+        struct rp1_pio_sm_config_xfer_args x = {i, RP1_PIO_DIR_TO_SM, 4096, 2}; struct rp1_gpio_set_function_args back = {g, 5};
         LampAt = Program(code, 4);
         if(LampAt < 0 || !Machine(i, g, LampAt, 4, 10 << 16, 0, 1u << 17 | 8u << 25 | 1u << 30, 1) || ioctl(PioFd, PIO_IOC_SM_CONFIG_XFER, &x) < 0) why = "the Raspberry Pi's pulse machine refused";
         else {
+            uint64_t end = Now() + (uint64_t)n * 8 * (a + b + c) * 50;
             Run(i, 1);
             for(int at = 0; at < n * 4 && !why; at += 4096) {
                 struct rp1_pio_sm_xfer_data_args d = {i, RP1_PIO_DIR_TO_SM, (uint16_t)(n * 4 - at < 4096 ? n * 4 - at : 4096), 0, (uint8_t *)w + at};
                 if(ioctl(PioFd, PIO_IOC_SM_XFER_DATA, &d) < 0) why = "the Raspberry Pi's pulse machine stopped";
             }
-            ioctl(PioFd, PIO_IOC_SM_DRAIN_TX, &dr);
+            /* Linux has only taken the bytes: they go out at their own pace */
+            while(Now() < end) { uint64_t t = end - Now(); if(t < 1u << 31) usleep((unsigned)(t / 1000) + 1); }
+            for(int k = 0; k < 200; k++) { struct rp1_pio_sm_fifo_state_args f = {.sm = i, .tx = 1}; if(ioctl(PioFd, PIO_IOC_SM_FIFO_STATE, &f) < 0 || f.empty) break; usleep(100); }
             usleep(100);
             Run(i, 0);
         }
@@ -351,6 +354,7 @@ int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n) {
 int OsTemperature(double *t) { char b[32]; if(!Text("/sys/class/thermal/thermal_zone0/temp", b, sizeof(b))) return 0; *t = atoi(b) / 1000.0; return 1; }
 void OsPinsEnd(void) {                          /* MMBasic ends: every pin an input again */
     if(Pi <= 0) return;
+    Ending = 1;                                 /* (a program may still be running when it is ended from outside) */
     for(int g = 0; g < N; g++) if(P[g].per) OsPwm(g, 0, 0);
-    for(int g = 0; g < N; g++) if(Fd[g] >= 0) { struct gpio_v2_line_config c; Config(&c, OSPIN_IN, RESTS(g), 0, 0); ioctl(Fd[g], GPIO_V2_LINE_SET_CONFIG_IOCTL, &c); close(Fd[g]); Fd[g] = -1; }
+    for(int g = 0; g < N; g++) OsPinSet(g, OSPIN_FREE, 0, 0, 0);
 }

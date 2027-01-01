@@ -20,6 +20,7 @@
 #include <link.h>
 #include <pthread.h>
 #include <sched.h>
+#include <semaphore.h>
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
@@ -85,6 +86,7 @@ void OsFatal(const char *msg) {
     OsConsoleRestore();
     if(write(2, "MMBasic: ", 9) | write(2, msg, strlen(msg)) | write(2, "\n", 1)) {}
     if(!OsOptionText("console") && !OsOptionText("background")) OsWindowMessage(msg);
+    OsPinsEnd();
     _exit(3);
 }
 void OsExit(int code) { Stopped = 1; OsConsoleRestore(); OsPinsEnd(); _exit(code); }
@@ -479,6 +481,11 @@ static void *Interpreter(void *arg) {
     WinRunOn(Boot, AT(STACK_BASE + STACK_SIZE - 64), AT(STACK_BASE));
     return NULL;
 }
+/* ended from outside (the terminal's window closed, a log-out, kill): the terminal and a Raspberry Pi's pins are still put right, by a thread, as a signal itself may do little */
+static sem_t EndSem; static volatile int EndSig;
+static void Ended(int s) { EndSig = s; sem_post(&EndSem); }
+static void *Ender(void *u) { (void)u; while(sem_wait(&EndSem)) {} OsExit(128 + EndSig); return NULL; }
+
 int main(int argc, char **argv) {
     /* Linux puts the heap and libraries somewhere else each time, and its heap might come to lie where the CMM2 has its memory: this turns that off, for this program */
     int p = personality(0xFFFFFFFF);
@@ -494,6 +501,7 @@ int main(int argc, char **argv) {
     CoreSections();
     Scrap = OsAlloc(SCRAP);
     signal(SIGPIPE, SIG_IGN);
+    sem_init(&EndSem, 0, 0); signal(SIGTERM, Ended); signal(SIGHUP, Ended); signal(SIGINT, Ended); OsThread(Ender, NULL);
     Handler(SIGTICK, OnTick, SA_RESTART);
     static const int bad[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
     for(unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) Handler(bad[i], Fault, SA_NODEFER);

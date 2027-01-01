@@ -373,6 +373,7 @@ for f, l in {
         ('sub', '        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {', '        if(mode == CMM2_PIN_OD) WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, pull == CMM2_PULL_UP ? 1 : pull == CMM2_PULL_DOWN ? 2 : 0);\n        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {'),
     ],
     'Src/Onewire.c': [
-        ('re', '(int ow_readBit\\(int pin\\) \\{\\n\\tint result;\\n)', "\\1\tif(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)\n\t\tPinSetBit(pin, ODCSET);\n\t\tPinSetBit(pin, LATCLR);\n\t\tuSec(2);\n\t\tPinSetBit(pin, LATSET);\n\t\tuSec(7);\n\t\tresult = PinRead(pin);\n\t\tuSec(55);\n\t\treturn result;\n\t}\n"),
+        ('sub', '        uSec(10);\n\t\tPinSetBit(pin, LATSET);\t', '        uSec(WinPinsThere() ? 4 : 10);                              // (Linux adds 5 us: under the 15 that a 1 may take)\n\t\tPinSetBit(pin, LATSET);\t'),
+        ('re', '(int ow_readBit\\(int pin\\) \\{\\n\\tint result;\\n)', "\\1\tif(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)\n\t\tPinSetBit(pin, ODCSET);\n\t\tPinSetBit(pin, LATCLR);                                     // (low for 5 to 8 us, and read within the 15 that a sensor promises)\n\t\tPinSetBit(pin, LATSET);\n\t\tuSec(1);\n\t\tresult = PinRead(pin);\n\t\tuSec(55);\n\t\treturn result;\n\t}\n"),
     ],
 }.items(): PATCHES.setdefault(f, []).extend(l)
