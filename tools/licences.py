@@ -2,7 +2,7 @@
 """licences.py: data/licences.txt, the notices of all that is in MMBasic.exe, from the sources themselves. The exe carries it (LIST "A:/licences.txt"):
 MMBasic's licence and most of the others ask that they go with the program. Run it again when tools/import.py brings a newer library."""
 import os, re
-R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); C = os.path.join(os.path.dirname(R), "CMM2V1.5")
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); C = os.environ.get("CMM2") or os.path.join(os.path.dirname(R), "CMM2V1.5")
 def text(p):
     for root in (R, C):
         f = os.path.join(root, p)
@@ -22,6 +22,7 @@ PARTS = [
  ("cJSON", "JSON$", lambda: comment("core/Src/cJSON.c")),
  ("uPNG", "LOAD PNG", lambda: comment("core/Src/upng.c")),
  ("picojpeg", "LOAD JPG", lambda: "picojpeg.c v1.1, public domain, Rich Geldreich. Chris Phoenix made changes to it."),
+ ("SDL2", "the window, the sound and the gamepads of MMBasic for Linux", lambda: text("data/licences/SDL2.txt")),
  ("dr_wav, dr_flac, dr_mp3", "PLAY WAV, FLAC and MP3", lambda: tail("core/Inc/dr_flac.h", "ALTERNATIVE 2")),
  ("HxCMOD", "PLAY MODFILE", lambda: comment("core/Src/hxcmod.c")),
  ("ymfm", "PLAY OPL and PLAY MIDI", lambda: comment("core/Src/ymfm/ymfm.h")),

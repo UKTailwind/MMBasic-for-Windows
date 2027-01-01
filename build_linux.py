@@ -161,7 +161,7 @@ def renamed(objs):
         subprocess.run(["objcopy", "--redefine-syms=" + B + "/rename.txt", o, o[:-2] + ".mm.o"], check=True); return o[:-2] + ".mm.o"
     print("renamed: " + " ".join(both))
     with cf.ThreadPoolExecutor(os.cpu_count()) as ex: return list(ex.map(one, objs))
-OLD = "fmod atan2f log10f sqrtf __isoc23_strtol __isoc23_strtoll __isoc23_strtoul __isoc23_strtoull __isoc23_sscanf arc4random".split(); NEEDS = (2, 35)      # lin/old.c
+OLD = "fmod atan2f log10f sqrtf __isoc23_strtol __isoc23_strtoll __isoc23_strtoul __isoc23_strtoull __isoc23_sscanf arc4random acosf asinf fmodf __isoc23_vsscanf __isoc23_fscanf strlcpy strlcat wcslcpy wcslcat".split(); NEEDS = (2, 35)      # lin/old.c
 def link(objs):
     own = [o for o in OWN if os.path.exists(o)]
     if own and len(own) != len(OWN): sys.exit("not all of the 6 modules are there: " + " ".join(own))
