@@ -35,8 +35,8 @@ def often(k):                                   # at any moment, 25 times
         n += "Mather" in o
         if "Mather" not in o: break
     say(n == 25 and r.p.poll() is None, "25 resets at any moment: %d" % n); r.close()
-def hang(k):
-    r = start(k, "-testfault", "h"); time.sleep(2); r.send("Print 6 * 7"); a = "42" in r.read(.6); key(r); b = back(r); say(not a and b, "nothing answers, the interrupts off"); r.close()
+def hang(k, how="h"):
+    r = start(k, "-testfault", how); time.sleep(2); r.send("Print 6 * 7"); a = "42" in r.read(.6); key(r); b = back(r); say(not a and b, "nothing answers, " + ("the interrupts off" if how == "h" else "in a call of Windows' that never returns")); r.close()
 def autorun(k):
     r = start(k, files={"AUTORUN.BAS": 'Print "it runs"\nDo : Loop\n'}); r.send("OPTION AUTORUN ON"); r.read(2); r.send("CPU RESTART"); a = r.read(3); key(r); o = r.read(3)
     say("it runs" in a and "it runs" not in o and o.rstrip().endswith(">"), "OPTION AUTORUN ON: to the prompt"); r.close()
@@ -46,7 +46,7 @@ def amiga(k):
     r.send('RUN "amiga.app", "wb.adf"'); r.read(3); shot.press(r.h, 0x7A, up=False); time.sleep(.1); shot.press(r.h, 0x7A, down=False); o = r.read(1); say("disk menu" in o, "F11 in the Amiga app: its disk menu")
     shot.press(r.h, 0x7B, up=False); time.sleep(.1); shot.press(r.h, 0x7B, down=False); o = r.read(1.5); say("frames" in o, "F12 leaves it")
     r.send('RUN "amiga.app", "wb.adf"'); r.read(2.5); key(r); say(back(r), "an app"); r.close()
-n = list(P); J = [(basic, 0, n[:4]), (basic, 1, n[4:]), (often, 2), (hang, 3), (autorun, 4), (amiga, 5)]
+n = list(P); J = [(basic, 0, n[:4]), (basic, 1, n[4:]), (often, 2), (hang, 3), (hang, 6, "w"), (autorun, 4), (amiga, 5)]
 def go(j):
     try: j[0](*j[1:])
     except Exception as x: say(False, "%s: %r" % (j[0].__name__, x))

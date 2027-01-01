@@ -23,7 +23,7 @@ volatile uint32_t WinPrimask = 1, WinBasepri = 0, WinInISR = 0;
 void WinRunOn(void (*fn)(void), void *stacktop, void *stacklimit);
 int OsArgc; char **OsArgv;
 static HANDLE MainThread;
-static volatile LONG ResetDue, ResetAsked, Stopped;
+static volatile LONG ResetDue, ResetAsked, Stopped, Sent;  /* Sent: to the reset, 1 on its way, 2 it is there */
 static LARGE_INTEGER QpcFreq, QpcStart;
 static FILE *Log;
 
@@ -253,21 +253,23 @@ static void ResetNow(void) {                    /* in the interpreter's thread, 
             VirtualAlloc((void *)(uintptr_t)Map[i].base, Map[i].size, MEM_COMMIT, PAGE_READWRITE);
         }
     WinRegisters();
-    ResetDue = ResetAsked = 0;
+    ResetDue = ResetAsked = Sent = 0;
     WinRunOn(Boot, (void *)(uintptr_t)(STACK_BASE + STACK_SIZE - 64), (void *)(uintptr_t)STACK_BASE);
 }
 static uint8_t *Scrap;                          /* a stack to reset from: the caller's is about to go */
 #define SCRAP 0x40000
 void OsReset(void) {
     if(WinInISR) { ResetDue = 1; return; }      /* (from a handler, a watchdog's: the interrupt thread does it) */
-    WinPrimask = 1;
+    Sent = 2; WinPrimask = 1;
     WinRunOn(ResetNow, Scrap + SCRAP - 64, Scrap);
 }
 
 /* ---- the interrupts ---- */
 /* the reset key, from the window's thread. The interpreter's thread is sent to the reset by the interrupt thread, for 0.3 s only from code of our own or a program's
-   (not from the middle of a call of Windows'), then from anywhere, also from where it has the interrupts turned off and never on again */
-static uint64_t AskedAt;
+   (not from the middle of a call of Windows'), then from anywhere, also from where it has the interrupts turned off and never on again. In the middle of a call of Windows' it goes there only when that
+   returns. One that waits for ever (a lock nobody gives back) never does: after 0.5 s more it is left where it is, and another thread is the interpreter's */
+static uint64_t AskedAt, SentAt;
+static int Stuck(void) { return Sent == 1 && OsMicros() - SentAt > 500000; }
 void WinResetWhy(void);
 void OsResetAsk(void) { OsLog("a reset is asked for"); AskedAt = OsMicros(); MemoryBarrier(); ResetAsked = 1; }
 int OsResetWaits(void) { return ResetAsked; }
@@ -277,7 +279,7 @@ static void Hold(void) {                        /* the interpreter's thread stop
         SuspendThread(MainThread);
         c.ContextFlags = CONTEXT_CONTROL;
         GetThreadContext(MainThread, &c);       /* (it has stopped only when this returns) */
-        if(ResetAsked && OsMicros() - AskedAt > 1000000) return;
+        if((ResetAsked && OsMicros() - AskedAt > 1000000) || Stuck()) return;
         if(!WinPrimask) return;                 /* (WinBasepri holds off PendSV alone, the only priority the firmware masks: PendingRun) */
         ResumeThread(MainThread);
         if(n < 50) for(int k = 0; k < 200; k++) YieldProcessor();
@@ -289,6 +291,8 @@ static void SendTo(CONTEXT *c, void *fn);
 static DWORD InterruptId, MainId;
 static int TestFault;
 static void Hang(void) { WinPrimask = 1; for(;;) YieldProcessor(); }        /* (-testfault h: nothing answers any more, but for the reset key) */
+static void Waits(void) { WaitForSingleObject(CreateEventW(NULL, TRUE, FALSE, NULL), INFINITE); }          /* (-testfault w: the same, in a call of Windows' that never returns) */
+static DWORD WINAPI Another(void *arg) { (void)arg; OsReset(); return 0; }
 static DWORD WINAPI Interrupts(void *arg) {
     HANDLE t = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     uint64_t due = OsMicros() + 1000, now;
@@ -313,7 +317,8 @@ static DWORD WINAPI Interrupts(void *arg) {
         if(TestFault && !--TestFault) {         /* -testfault: 3 s after the start, to try what follows one */
             const char *w = OsOptionText("testfault");
             if(*w == 'h') { CONTEXT c; c.ContextFlags = CONTEXT_CONTROL; GetThreadContext(MainThread, &c); SendTo(&c, Hang); SetThreadContext(MainThread, &c); }
-            if(*w == 'h') { WinInISR = 0; ResumeThread(MainThread); continue; }
+            if(*w == 'w') { CONTEXT c; c.ContextFlags = CONTEXT_CONTROL; GetThreadContext(MainThread, &c); SendTo(&c, Waits); SetThreadContext(MainThread, &c); }
+            if(*w == 'h' || *w == 'w') { WinInISR = 0; ResumeThread(MainThread); continue; }
             if(*w == 'i') { volatile uintptr_t nowhere = 0x10; *(volatile int *)nowhere = 0; }
             CONTEXT c;
             c.ContextFlags = CONTEXT_CONTROL;
@@ -326,12 +331,16 @@ static DWORD WINAPI Interrupts(void *arg) {
             GetThreadContext(MainThread, &c);
             if(c.Rip < 0x100000000ull || OsMicros() - AskedAt > 300000) { WinResetWhy(); ResetDue = 1; }
         }
-        if(ResetDue) {                          /* the thread sent to the reset from wherever it is */
+        if(Stuck()) {
+            HANDLE t = CreateThread(NULL, 1 << 20, Another, NULL, CREATE_SUSPENDED, &MainId);
+            if(t) { OsLog("the interpreter's thread waits for ever: another takes its place"); MainThread = t; WinPrimask = 1; Sent = 2; }      /* (the old one stays stopped) */
+            else SentAt = OsMicros();
+        } else if(ResetDue && !Sent) {          /* the thread sent to the reset from wherever it is */
             CONTEXT c;
             c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
             GetThreadContext(MainThread, &c);
             SendTo(&c, OsReset);
-            WinPrimask = 1;
+            WinPrimask = 1; Sent = 1; SentAt = OsMicros();
             SetThreadContext(MainThread, &c);
         }
         ResumeThread(MainThread);

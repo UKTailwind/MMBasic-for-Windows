@@ -46,7 +46,7 @@
 volatile uint32_t WinPrimask = 1, WinBasepri = 0, WinInISR = 0, WinTickDue;
 void WinRunOn(void (*fn)(void), void *stacktop, void *stacklimit);
 int OsArgc; char **OsArgv;
-static pid_t MainId; static volatile int ResetDue, ResetAsked, Stopped;
+static pid_t MainId; static volatile int ResetDue, ResetAsked, Stopped, Sent;   /* (Sent: to the reset, so that a slow one is not begun again) */
 static struct timespec Start; static int LogFile = -1; static uint32_t Page;
 #define SIGTICK SIGUSR1
 
@@ -347,14 +347,14 @@ static void ResetNow(void) {                    /* in the interpreter's thread, 
     memset(__start_cbss, 0, __stop_cbss - __start_cbss);
     for(unsigned i = 0; i < sizeof(Map) / sizeof(Map[0]); i++) if(Map[i].reset) madvise(AT(Map[i].base), Map[i].size, MADV_DONTNEED);     /* fresh pages: most of these were never touched */
     WinRegisters();
-    ResetDue = ResetAsked = 0;
+    ResetDue = ResetAsked = Sent = 0;
     WinRunOn(Boot, AT(STACK_BASE + STACK_SIZE - 64), AT(STACK_BASE));
 }
 static uint8_t *Scrap;                          /* a stack to reset from: the caller's is about to go */
 #define SCRAP 0x40000
 void OsReset(void) {
     if(WinInISR) { ResetDue = 1; return; }      /* (from a handler, a watchdog's: done as it ends) */
-    WinPrimask = 1;
+    Sent = 1; WinPrimask = 1;
     WinRunOn(ResetNow, Scrap + SCRAP - 64, Scrap);
 }
 
@@ -367,6 +367,7 @@ void OsResetAsk(void) { OsLog("a reset is asked for"); AskedAt = OsMicros(); __s
 int OsResetWaits(void) { return ResetAsked; }
 static int TestFault;
 static void Hang(void) { WinPrimask = 1; for(;;) RELAX(); }         /* (-testfault h: nothing answers any more, but for the reset key) */
+static void Waits(void) { int nobody = 1; for(;;) syscall(SYS_futex, &nobody, 0 /* FUTEX_WAIT */, 1, NULL, NULL, 0); }            /* (-testfault w: the same, in a call of Linux's that never returns) */
 static void SendTo(ucontext_t *c, void (*fn)(void)) {               /* the interpreter to go on at fn, on the spare stack */
     PC(c) = (uintptr_t)fn; SP(c) = (uintptr_t)(Scrap + SCRAP / 2 - 64 - ENTRY_SP);
     sigdelset(&c->uc_sigmask, SIGTICK);
@@ -386,13 +387,13 @@ static void OnTick(int sig, siginfo_t *si, void *v) {
     if(!WinPrimask) WinTick(ms);                /* (else only the reset key's) */
     if(TestFault && !--TestFault) {             /* -testfault: 3 s after the start, to try what follows one */
         const char *w = OsOptionText("testfault");
-        if(*w == 'h') { SendTo(c, Hang); WinInISR = 0; errno = e; return; }
+        if(*w == 'h' || *w == 'w') { SendTo(c, *w == 'h' ? Hang : Waits); WinInISR = 0; errno = e; return; }
         if(*w == 'i') { volatile uintptr_t nowhere = 0x10; *(volatile int *)nowhere = 0; }
         PC(c) = 0x20;
     }
     WinInISR = 0;
     if(ResetAsked && !ResetDue && (PC(c) < 0x100000000ull || now - AskedAt > 300000)) { WinResetWhy(); ResetDue = 1; }
-    if(ResetDue) { SendTo(c, OsReset); WinPrimask = 1; }
+    if(ResetDue && !Sent) { SendTo(c, OsReset); WinPrimask = Sent = 1; }
     Ticks++;                                    /* (a wait in this thread, OsTickWait's, ends with the signal itself) */
     errno = e;
 }
