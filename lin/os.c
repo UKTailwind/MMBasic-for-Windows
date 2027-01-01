@@ -26,6 +26,7 @@
 #include <unistd.h>
 #include <dlfcn.h>
 #include <elf.h>
+#include <sys/prctl.h>
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/personality.h>
@@ -491,7 +492,7 @@ int main(int argc, char **argv) {
     /* Linux puts the heap and libraries somewhere else each time, and its heap might come to lie where the CMM2 has its memory: this turns that off, for this program */
     int p = personality(0xFFFFFFFF);
     if(p >= 0 && !(p & ADDR_NO_RANDOMIZE) && !getenv("MMBASIC_STARTED") && personality(p | ADDR_NO_RANDOMIZE) >= 0) { setenv("MMBASIC_STARTED", "1", 1); execv("/proc/self/exe", argv); }
-    unsetenv("MMBASIC_STARTED");
+    unsetenv("MMBASIC_STARTED"); prctl(PR_SET_NAME, "mmbasic");         /* (started again it is called "exe" in the lists of programs) */
     OsArgc = argc; OsArgv = argv; Page = sysconf(_SC_PAGESIZE);
     clock_gettime(CLOCK_MONOTONIC, &Start);
     const char *lg = OsOptionText("log");
@@ -520,7 +521,7 @@ int main(int argc, char **argv) {
     pthread_t t; sigset_t s;
     sigemptyset(&s); sigaddset(&s, SIGTICK); pthread_sigmask(SIG_BLOCK, &s, NULL);      /* (only the interpreter's thread takes it) */
     if(pthread_create(&t, NULL, Interpreter, NULL)) OsFatal("Linux gives no thread.");
-    if(win) OsWindowRun();
+    if(win) { OsHomeDir(); OsWindowRun(); }      /* (drive A:, made at the first start: one would look for it) */
     pthread_join(t, NULL);
     return 0;
 }

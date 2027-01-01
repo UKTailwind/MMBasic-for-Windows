@@ -39,5 +39,5 @@ def work():
 names = sorted({n.split("/")[0] for n in Z.namelist() if n.endswith((".app", ".mod"))})
 for k, n in enumerate(names):
     if not only or n in only: Q.put((k, n))
-t = [threading.Thread(target=work) for _ in range(8)]; [x.start() for x in t]; [x.join() for x in t]; print("%d programs, %d wrong: %s" % (len(names) if not only else len(only), len(bad), " ".join(bad)))
+t = [threading.Thread(target=work) for _ in range(int(os.environ.get("PZJOBS", 8)))]; [x.start() for x in t]; [x.join() for x in t]; print("%d programs, %d wrong: %s" % (len(names) if not only else len(only), len(bad), " ".join(bad)))
 sys.exit(bool(bad))

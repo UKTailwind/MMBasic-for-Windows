@@ -187,12 +187,14 @@ static void Make(int y0, int y1, int *top, int *end) {      /* the screen's rows
         if(!t) memcpy(d, p, V.pw * 4); else MixRows(d, p, Widened(y + 1, y), V.pw, t);
     }
 }
-static struct { double make, show, most; int n; } Spent;    /* -testdraw: the time it takes, in the log */
+static struct { double make, show, most; int n, gap[5]; } Spent;    /* -testdraw: the time it takes, in the log, and how far apart the frames were */
 static void Spend(uint64_t a, uint64_t b, uint64_t c) {
-    static uint64_t since; double all = (c - a) / 1000.0;
+    static uint64_t since, was; double all = (c - a) / 1000.0, g = (c - was) / 1000.0;
+    Spent.gap[g < 10 ? 0 : g < 15 ? 1 : g < 19 ? 2 : g < 30 ? 3 : 4]++; was = c;
     Spent.make += (b - a) / 1000.0; Spent.show += (c - b) / 1000.0; Spent.n++; if(all > Spent.most) Spent.most = all;
     if(c - since < 1000000) return;
-    if(since && OsOptionText("testdraw")) OsLog("drawn %d in %.0f ms: made in %.2f, shown in %.2f, the longest %.2f ms", Spent.n, (c - since) / 1000.0, Spent.make / Spent.n, Spent.show / Spent.n, Spent.most);
+    if(since && OsOptionText("testdraw")) OsLog("drawn %d in %.0f ms: made in %.2f, shown in %.2f, the longest %.2f ms; apart under 10 ms %d, 15 %d, 19 %d, 30 %d, more %d", Spent.n, (c - since) / 1000.0, Spent.make / Spent.n, Spent.show / Spent.n, Spent.most,
+        Spent.gap[0], Spent.gap[1], Spent.gap[2], Spent.gap[3], Spent.gap[4]);
     since = c; memset(&Spent, 0, sizeof(Spent));
 }
 static void DrawHere(void) {
