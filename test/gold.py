@@ -14,7 +14,7 @@ a = sys.argv[1:]
 def opt(n, d=None): return a[a.index(n) + 1] if n in a else d
 folder = a[0] if a and not a[0].startswith("-") else "cmm2"
 corpus = folder if os.path.isabs(folder) else CMM2 + "/tests/" + folder
-EXE = opt("--exe", os.path.join(ROOT, EXENAME)); PRE = opt("--pre"); BASE = int(opt("--port", "2600"))
+EXE = opt("--exe", os.path.join(ROOT, EXENAME)); PRE = opt("--pre"); BASE = int(opt("--port", "2600")) + (0 if os.name == "nt" else 1000)
 import serial
 sys.modules["zmodem_pc"] = types.ModuleType("zmodem_pc")
 sys.path.insert(0, CMM2 + "/tools")

@@ -20,7 +20,7 @@ EXE = opt("--exe", os.path.join(ROOT, EXENAME)); APPS = os.path.join(ROOT, "apps
 def shard(k, only, tiers):
     sys.path.insert(0, SUITE)
     import serial, mmct
-    port = 2500 + k; home = os.path.join(TMP, "ct%d" % k)
+    port = (2500 if os.name == "nt" else 3500) + k; home = os.path.join(TMP, "ct%d" % k)
     shutil.rmtree(home, ignore_errors=True); os.makedirs(home)
     if "nn" in only: sys.path.insert(0, HERE); nn = os.path.join(home, "nn"); made = os.path.join(HERE, "native-linux", "nn"); (shutil.copytree(made, nn) if os.path.isdir(made) else __import__("nnfiles").main(nn))
     log = os.path.join(TMP, "ct%d.log" % k)

@@ -14,7 +14,7 @@ a = sys.argv[1:]
 def opt(n, d):
     if n not in a: return d
     i = a.index(n); v = a[i + 1]; del a[i:i + 2]; return v
-EXE = opt("-x", os.path.join(ROOT, EXENAME)); PORT = int(opt("-p", "2700")); one = opt("--one", None)
+EXE = opt("-x", os.path.join(ROOT, EXENAME)); PORT = int(opt("-p", "2700" if os.name == "nt" else "3700")); one = opt("--one", None)
 SETS = ["core", "gfx", "dev", "thr", "cont", "rev", "xm"]; NET = ["net:" + x for x in ("opt", "net", "net2", "tel", "tftp", "web", "leave", "client")]
 
 if one:

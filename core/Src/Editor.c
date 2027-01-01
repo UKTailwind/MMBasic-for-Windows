@@ -1844,7 +1844,7 @@ void FullScreenEditor(int xx, int yy, char *fname, int edit_buff_size)
         drawstatusline = false;
         if (c == TAB)
         {
-            strcpy((char *)buf, "        ");
+            strcpy((char *)buf, "          ");          // (OPTION TAB's most, 10)
             buf[Option.Tab - ((edx + curx) % Option.Tab)] = 0;
         }
         else

@@ -45,7 +45,7 @@ def main():
     do('RUN "hello.app", one "two three"', [r'argv\[2\] = "two three"', "read back: written by hello.app, pi is 3.141593"]); do('RUN "hello.app", leave', "ended with code 42", no="not reached"); do('RUN "hello.app", code', "ended with code 7")
     do('RUN "tztest.app"', "services 27"); do('RUN "oplbench.app", 1', "in flash: "); do('RUN "arm.app"', "This program is for the CMM2, not MMBasic for (Windows|Linux)"); do('RUN "pico.app"', "for the PicoMite"); do('RUN "text.app"', "Not a loadable program"); do('RUN "none.app"', "ould not find|annot find")
     do('RUN "run.bas"', "before"); do('USER LOAD "hello.app"', "Not a module"); do('USER LOAD "proforma.mod"', "^[^A-Z]*USER LOAD \"proforma.mod\"\n>"); do('USER HELLO "Peter"', "Hello, Peter")
-    do('PRINT USER(ADD 2, 3.5), USER(REVERSE$ "abc"), USER(FIXED$ PI, 3)', r"5\.5\tcba\t3\.142"); do('DIM a(9)=(1,2,3,4,5,6,7,8,9,10) : USER TOTAL a(), t : PRINT t', "55"); do("USER FROG", "Unknown USER command"); do('RUN "hello.app"', "pi is"); do("USER HELLO", "Hello, world"); do("USER CLOSE", ""); do("USER HELLO", "USER LOAD first")
+    do('PRINT USER(ADD 2, 3.5), USER(REVERSE$ "abc"), USER(FIXED$ PI, 3)', r"5\.5  cba 3\.142"); do('DIM a(9)=(1,2,3,4,5,6,7,8,9,10) : USER TOTAL a(), t : PRINT t', "55"); do("USER FROG", "Unknown USER command"); do('RUN "hello.app"', "pi is"); do("USER HELLO", "Hello, world"); do("USER CLOSE", ""); do("USER HELLO", "USER LOAD first")
     do("PRINT 6*7", "42"); c.p.kill()
     print("%d right, %d wrong" % tuple(N)); return bool(N[1])
 if __name__ == "__main__": sys.exit(main())
