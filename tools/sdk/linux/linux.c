@@ -46,14 +46,14 @@ int cmm2l_vsnprintf(char *dst, size_t size, const char *f, va_list in) {
             field(&o, sign, p, k, prec > k ? prec - k : prec < 0 && zero && !left && width > k + (int)strlen(sign) ? width - k - (int)strlen(sign) : 0, width, left);
             break;
         }
-        case 'c': b[0] = (char)va_arg(a, int); field(&o, "", b, 1, 0, width, left); break;
+        case 'c': { int v = va_arg(a, int); size_t k = 1; if(sz < 5) b[0] = (char)v; else if((k = wcrtomb(b, v, NULL)) == (size_t)-1) { b[0] = '?'; k = 1; } field(&o, "", b, (int)k, 0, width + (int)k - 1, left); break; }
         case 'C': case 'S': sz = 5; __attribute__((fallthrough));
         case 's': {
-            if(sz >= 5) {                                                   /* (wide characters: a byte each, as fputwc has them) */
+            if(sz >= 5) {                                                   /* (wide characters, as fputwc writes them; the width counts characters) */
                 const wchar_t *w = va_arg(a, const wchar_t *); int n = 0; if(!w) w = L"(null)";
                 while(w[n] && (prec < 0 || n < prec)) n++;
                 if(!left) pad(&o, ' ', width - n);
-                for(int i = 0; i < n; i++) { char x = w[i] < 256 ? (char)w[i] : '?'; put(&o, &x, 1); }
+                for(int i = 0; i < n; i++) { char x[4]; size_t k = wcrtomb(x, w[i], NULL); if(k == (size_t)-1) { *x = '?'; k = 1; } put(&o, x, k); }
                 if(left) pad(&o, ' ', width - n);
                 break;
             }
@@ -121,8 +121,3 @@ int execlp(const char *n, const char *a, ...) { (void)n; (void)a; errno = ENOSYS
 SL pread(int fd, void *p, size_t n, int at) { return lseek(fd, at, SEEK_SET) < 0 ? -1 : read(fd, p, n); }
 SL pwrite(int fd, const void *p, size_t n, int at) { return lseek(fd, at, SEEK_SET) < 0 ? -1 : write(fd, p, n); }
 pid_t getpid(void) { return 1; }
-/* wide printing: the format is plain characters, and what it writes a byte each (fputwc) */
-int vfwprintf(FILE *o, const wchar_t *f, va_list a) { char b[512], *p = b; size_t n = wcslen(f), i; if(n >= sizeof(b) && !(p = malloc(n + 1))) return -1; for(i = 0; i <= n; i++) p[i] = f[i] < 256 ? (char)f[i] : '?'; int r = vfprintf(o, p, a); if(p != b) free(p); return r; }
-int fwprintf(FILE *o, const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(o, f, a); va_end(a); return r; }
-int vwprintf(const wchar_t *f, va_list a) { return vfwprintf(stdout, f, a); }
-int wprintf(const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(stdout, f, a); va_end(a); return r; }

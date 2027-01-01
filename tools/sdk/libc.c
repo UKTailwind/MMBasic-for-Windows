@@ -6,6 +6,7 @@
 #include <getopt.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <locale.h>
 #include <langinfo.h>
 #include <malloc.h>
 #include <math.h>
@@ -560,23 +561,120 @@ void setpwent(void) {}
 void endpwent(void) {}
 /* only the C locale, as newlib has: the system's own setlocale is for the whole process, and with "" a computer set to German or French would have
    MMBasic itself read and print numbers with a comma from then on */
-char *setlocale(int c, const char *n) { (void)c; return !n || !*n || !strcmp(n, "C") || !strcmp(n, "POSIX") ? "C" : NULL; }
+static int utf8;                                /* but for its characters, as newlib too: UTF-8 when the program asks for it, by the name or by "" and its own LANG (sc-im does) */
+char *setlocale(int c, const char *n) {
+    if(n) {
+        if(!*n && !((n = getenv("LC_ALL")) && *n) && !((n = getenv("LC_CTYPE")) && *n) && !((n = getenv("LANG")) && *n)) n = "C";
+        int u = strstr(n, "UTF-8") != NULL;
+        if(!u && strcmp(n, "C") && strcmp(n, "POSIX")) return NULL;
+        if(c == LC_CTYPE || c == LC_ALL) utf8 = u;
+    }
+    return utf8 && (c == LC_CTYPE || c == LC_ALL) ? "C.UTF-8" : "C";
+}
 char *nl_langinfo(nl_item i) {
     static const char *const s[] = {"US-ASCII", "%a %b %e %H:%M:%S %Y", "%m/%d/%y", "%H:%M:%S", "%I:%M:%S %p", "AM", "PM", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
         "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", ".", "", "^[yY]", "^[nN]", ""};
+    if(i == CODESET && utf8) return "UTF-8";
     return (char *)(i >= CODESET && i <= CRNCYSTR ? s[i - CODESET] : "");
 }
-wint_t fgetwc(FILE *f) { int c = fgetc(f); return c == EOF ? WEOF : (wint_t)c; }
+/* a wide character is a byte, or in UTF-8 one to four. A byte that is not UTF-8 is taken for the character of that number: text from before, or from elsewhere */
+size_t mbrtowc(wchar_t *w, const char *s, size_t n, mbstate_t *st) {
+    unsigned v, k = 1, i; (void)st;
+    if(!s) return 0;
+    if(!n) return (size_t)-2;
+    v = (unsigned char)*s;
+    if(utf8 && v >= 0xC2 && v < 0xF5) {
+        unsigned x = v < 0xE0 ? v & 31 : v < 0xF0 ? v & 15 : v & 7;
+        k = v < 0xE0 ? 2 : v < 0xF0 ? 3 : 4;
+        for(i = 1; i < k; i++) { if(i >= n) return (size_t)-2; if((s[i] & 0xC0) != 0x80) break; x = x << 6 | (s[i] & 63); }
+        if(i == k) v = x; else k = 1;
+    }
+    if(w) *w = (wchar_t)(sizeof(wchar_t) == 2 && v > 0xFFFF ? 0xFFFD : v);
+    return v ? k : 0;
+}
+size_t wcrtomb(char *s, wchar_t w, mbstate_t *st) {
+    unsigned c = (unsigned)w, k = 1; (void)st;
+    if(!s) return 1;
+    if(!utf8 || c < 0x80) { if(c > 255) { errno = EILSEQ; return (size_t)-1; } *s = (char)c; return 1; }
+    if(c >= 0x110000) { errno = EILSEQ; return (size_t)-1; }
+    k = c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    for(unsigned i = k - 1; i; i--) { s[i] = (char)(0x80 | (c & 63)); c >>= 6; }
+    *s = (char)((0xF00u >> k) | c);
+    return k;
+}
+size_t mbrlen(const char *s, size_t n, mbstate_t *st) { return mbrtowc(NULL, s, n, st); }
+int mbsinit(const mbstate_t *st) { (void)st; return 1; }
+int mbtowc(wchar_t *w, const char *s, size_t n) { return s ? (int)mbrtowc(w, s, n, NULL) < 0 ? -1 : (int)mbrtowc(w, s, n, NULL) : 0; }
+int mblen(const char *s, size_t n) { return mbtowc(NULL, s, n); }
+int wctomb(char *s, wchar_t w) { return s ? (int)wcrtomb(s, w, NULL) : 0; }
+wint_t btowc(int c) { return c == EOF || (utf8 && (unsigned char)c > 127) ? WEOF : (wint_t)(unsigned char)c; }
+int wctob(wint_t c) { return c < (utf8 ? 128u : 256u) ? (int)c : EOF; }
+size_t mbsrtowcs(wchar_t *d, const char **s, size_t n, mbstate_t *st) {
+    const char *p = *s; size_t i, k; wchar_t w = 0;
+    for(i = 0; !d || i < n; i++, p += k) { k = mbrtowc(&w, p, 8, st); if(d) d[i] = w; if(!k) { if(d) *s = NULL; return i; } }
+    *s = p; return i;
+}
+size_t mbstowcs(wchar_t *d, const char *s, size_t n) { return mbsrtowcs(d, &s, n, NULL); }
+size_t wcsrtombs(char *d, const wchar_t **s, size_t n, mbstate_t *st) {
+    const wchar_t *p = *s; size_t i = 0, k; char b[8];
+    for(;; p++) {
+        if((k = wcrtomb(b, *p, st)) == (size_t)-1) { if(d) *s = p; return k; }
+        if(d && i + k > n) { *s = p; return i; }
+        if(d) memcpy(d + i, b, k);
+        if(!*p) { if(d) *s = NULL; return i; }
+        i += k;
+    }
+}
+size_t wcstombs(char *d, const wchar_t *s, size_t n) { return wcsrtombs(d, &s, n, NULL); }
+wint_t fgetwc(FILE *f) {
+    char b[4]; int n = 0, c; wchar_t w; size_t k;
+    do { if((c = fgetc(f)) == EOF) { if(!n) return WEOF; break; } b[n++] = (char)c; } while((k = mbrtowc(&w, b, n, NULL)) == (size_t)-2);
+    if(c == EOF) k = 1;
+    if(!k) k = 1;                               /* (a 0) */
+    while(n > (int)k) ungetc((unsigned char)b[--n], f);                       /* (not UTF-8 after all: the first byte is the character) */
+    return k == 1 ? (wint_t)(unsigned char)b[0] : (wint_t)w;
+}
 wint_t getwc(FILE *f) { return fgetwc(f); }
 wint_t getwchar(void) { return fgetwc(stdin); }
-wint_t ungetwc(wint_t c, FILE *f) { return c == WEOF || ungetc((unsigned char)c, f) == EOF ? WEOF : c; }
-wint_t fputwc(wchar_t c, FILE *f) { return fputc(c < 256 ? c : '?', f) == EOF ? WEOF : c; }
+wint_t ungetwc(wint_t c, FILE *f) { char b[4]; size_t k; if(c == WEOF || (k = wcrtomb(b, (wchar_t)c, NULL)) == (size_t)-1) return WEOF; while(k--) if(ungetc((unsigned char)b[k], f) == EOF) return WEOF; return c; }
+wint_t fputwc(wchar_t c, FILE *f) { char b[4]; size_t k = wcrtomb(b, c, NULL); if(k == (size_t)-1) { b[0] = '?'; k = 1; } return fwrite(b, 1, k, f) == k ? (wint_t)c : WEOF; }
 wint_t putwc(wchar_t c, FILE *f) { return fputwc(c, f); }
 wint_t putwchar(wchar_t c) { return fputwc(c, stdout); }
 int fputws(const wchar_t *s, FILE *f) { while(*s) if(fputwc(*s++, f) == WEOF) return -1; return 0; }
 wchar_t *fgetws(wchar_t *s, int n, FILE *f) { int i = 0; while(i < n - 1) { wint_t c = fgetwc(f); if(c == WEOF) break; s[i++] = c; if(c == '\n') break; } if(!i) return NULL; s[i] = 0; return s; }
 int fwide(FILE *f, int m) { (void)f; (void)m; return 0; }
+/* wide printing: made as plain text, each wide character as its bytes. (The system's own would lock this library's file as one of its own, and wait for ever) */
+static char *narrow(const wchar_t *f) {
+    size_t n = wcslen(f), i, k; char *b = malloc(n * 4 + 1), *p = b;
+    if(!b) return NULL;
+    for(i = 0; i < n; i++) { if((k = wcrtomb(p, f[i], NULL)) == (size_t)-1) { *p = '?'; k = 1; } p += k; }
+    *p = 0; return b;
+}
+int vfwprintf(FILE *o, const wchar_t *f, va_list a) { char *b = narrow(f); if(!b) return -1; int r = vfprintf(o, b, a); free(b); return r; }
+int fwprintf(FILE *o, const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(o, f, a); va_end(a); return r; }
+int vwprintf(const wchar_t *f, va_list a) { return vfwprintf(stdout, f, a); }
+int wprintf(const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(stdout, f, a); va_end(a); return r; }
+int vswprintf(wchar_t *o, size_t n, const wchar_t *f, va_list a) {
+    char *b = narrow(f), *t; const char *p; va_list c; int k; size_t r;
+    if(!b) return -1;
+    va_copy(c, a); k = vsnprintf(NULL, 0, b, c); va_end(c);
+    if(k < 0 || !(t = malloc((size_t)k + 1))) { free(b); return -1; }
+    vsnprintf(t, (size_t)k + 1, b, a); p = t;
+    r = n ? mbsrtowcs(o, &p, n, NULL) : 0; if(n && r >= n) o[n - 1] = 0;
+    free(t); free(b);
+    return !n || r >= n ? -1 : (int)r;          /* (too long is an error here, unlike snprintf) */
+}
+int swprintf(wchar_t *o, size_t n, const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vswprintf(o, n, f, a); va_end(a); return r; }
+#ifndef __linux__
+/* (the compiler's wchar.h has programs call them by these names) */
+int mw_fwprintf(FILE *, const wchar_t *, ...) __asm__("__mingw_fwprintf"); int mw_fwprintf(FILE *o, const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(o, f, a); va_end(a); return r; }
+int mw_wprintf(const wchar_t *, ...) __asm__("__mingw_wprintf"); int mw_wprintf(const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vfwprintf(stdout, f, a); va_end(a); return r; }
+int mw_swprintf(wchar_t *, size_t, const wchar_t *, ...) __asm__("__mingw_swprintf"); int mw_swprintf(wchar_t *o, size_t n, const wchar_t *f, ...) { va_list a; va_start(a, f); int r = vswprintf(o, n, f, a); va_end(a); return r; }
+int mw_vfwprintf(FILE *, const wchar_t *, va_list) __asm__("__mingw_vfwprintf"); int mw_vfwprintf(FILE *o, const wchar_t *f, va_list a) { return vfwprintf(o, f, a); }
+int mw_vwprintf(const wchar_t *, va_list) __asm__("__mingw_vwprintf"); int mw_vwprintf(const wchar_t *f, va_list a) { return vfwprintf(stdout, f, a); }
+int mw_vswprintf(wchar_t *, size_t, const wchar_t *, va_list) __asm__("__mingw_vswprintf"); int mw_vswprintf(wchar_t *o, size_t n, const wchar_t *f, va_list a) { return vswprintf(o, n, f, a); }
+#endif
 /* (what the C++ library's exceptions ask for: there is one thread) */
 int _CRT_MT = 0;
 int __mingwthr_key_dtor(unsigned long k, void (*d)(void *)) { (void)k; (void)d; return 0; }

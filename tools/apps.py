@@ -34,7 +34,7 @@ def fetch(name):
     else:
         if not os.path.isdir(src): sys.exit("no such app: " + name)
         os.makedirs(dst, exist_ok=True)
-        subprocess.run(["rsync", "-rt", "--delete", *([] if name == "curl" else ["--exclude=/out"]), "--exclude=__pycache__", "--exclude=*.pyc", src + "/", dst + "/"], check=True)
+        subprocess.run(["rsync", "-rt", "--delete", *([] if name == "curl" else ["--exclude=/out"]), "--exclude=/regex", "--exclude=__pycache__", "--exclude=*.pyc", src + "/", dst + "/"], check=True)     # (regex: scim's make.py fetches it, and asks no more than once)
         shutil.rmtree(first, ignore_errors=True)
     for f in PATCHES.get(name, {}):
         o = os.path.join(first, f)
