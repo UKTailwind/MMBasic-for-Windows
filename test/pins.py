@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """pins.py [-out] [part ...]: a Raspberry Pi's connector, with nothing connected to it. Without -out no pin is ever driven: the inputs are changed by their
 pull resistors alone (Raspberry Pi's own tool pinctrl changes them while MMBasic has the pins). -out: pins are driven too, PWM and lamps' pulses among them.
+linux: Linux's own I2C, SPI and serial port, those that are switched on (until the next restart: sudo dtparam i2c_arm=on, spi=on, uart0=on); what is received comes by their own loop-backs.
 Parts: in edges ports refuse (without -out), out pwm irq2 lamps soft (with it); shapes: the
 pulses as a spare pulse machine of the Pi 5 records them (piocap.c). Muted, no window."""
 import os, re, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
 from conport import Con; from job import EXENAME
 GPIO = {3: 2, 5: 3, 7: 4, 8: 14, 10: 15, 11: 17, 12: 18, 13: 27, 15: 22, 16: 23, 18: 24, 19: 10, 21: 9, 22: 25, 23: 11, 24: 8, 26: 7, 27: 0, 28: 1, 29: 5, 31: 6, 32: 12, 33: 13, 35: 19, 36: 16, 37: 26, 38: 20, 40: 21}
+ON = ([3, 5] if os.path.exists("/dev/i2c-1") else []) + ([19, 21, 23, 24, 26] if os.path.exists("/dev/spidev0.0") else []) + ([8, 10] if os.path.exists("/dev/ttyAMA0") else [])        # what Linux has for its own I2C, SPI and serial port
 UP = (3, 5, 27, 28)                              # (these have resistors of their own to 3.3 V, or an EEPROM's)
 a = sys.argv[1:]; OUT = "-out" in a; a = [x for x in a if x != "-out"]; bad = 0
 HOME = tempfile.mkdtemp(prefix="mmb4w-pins"); LOG = os.path.join(HOME, "..", "mmbasic.log")
@@ -25,12 +27,12 @@ def check(name, got, want):
 def part(n): return n in a if a else True
 
 if part("in"):
-    L = [p for p in GPIO if p not in UP]
+    L = [p for p in GPIO if p not in UP and p not in ON]
     o = basic("Dim integer i, p\nFor i = 1 To %d\n Read p\n SetPin p, DIN, PULLUP : Pause 1 : Print p; Pin(p);\n SetPin p, DIN, PULLDOWN : Pause 1 : Print Pin(p);\n SetPin p, OFF\n Print\nNext\nData %s\n" % (len(L), ",".join(map(str, L))))
     R = {int(l.split()[0]): l.split()[1:] for l in o.split("\n") if len(l.split()) == 3}
     held = [p for p in L if R.get(p) != ["1", "0"]]
     check("every input follows its pull, up and down", "all" if not held else ",".join("%d:%s" % (p, R.get(p)) for p in held), "all")
-    check("pins 3 and 5 are held up by the Pi", basic("SetPin 3, DIN\nSetPin 5, DIN\nPause 1\nPrint Pin(3); Pin(5)"), " *1 +1")
+    if 3 not in ON: check("pins 3 and 5 are held up by the Pi", basic("SetPin 3, DIN\nSetPin 5, DIN\nPause 1\nPrint Pin(3); Pin(5)"), " *1 +1")
     check("a pin is given back as it was", subprocess.run(["pinctrl", "get", "17"], capture_output=True, text=True).stdout.strip(), r"17: (ip|no)\s+pd \|.*")
     check("the time of a read, in us (under 5)", basic("Dim integer i, n\nDim float t\nSetPin 11, DIN, PULLDOWN\nTimer = 0\nFor i = 1 To 20000 : n = n + Pin(11) : Next\nt = Timer\nPrint n; t / 20 < 5"), " *0 +1")
 if part("refuse"):
@@ -44,7 +46,8 @@ if part("edges"):
             time.sleep(1)
             for i in range(10): pull(pin, "pu"); time.sleep(.01); pull(pin, "pd"); time.sleep(.01)
         return f
-    for p in (7, 13, 15, 24, 18): check("pin %d counts ten" % p, basic("SetPin %d, CIN\nPause 2500\nPrint Pin(%d)" % (p, p), during=ten(p)), " *10")
+    for p in (7, 13, 15, 24, 18):
+        if p not in ON: check("pin %d counts ten" % p, basic("SetPin %d, CIN\nPause 2500\nPrint Pin(%d)" % (p, p), during=ten(p)), " *10")
     for k, w in (("INTH", 10), ("INTL", 10), ("INTB", 20)):
         check("%s on pin 11, ten pulses" % k, basic("Dim integer n\nSetPin 11, %s, hit, PULLDOWN\nTimer = 0\nDo While Timer < 2500 : Loop\nPrint n\nEnd\nSub hit\n Inc n\nEnd Sub" % k, during=ten(11)), " *%d" % w)
     check("the same while it is in a PAUSE", basic("Dim integer n\nSetPin 16, INTB, hit, PULLDOWN\nPause 2500\nPrint n\nEnd\nSub hit\n Inc n\nEnd Sub", during=ten(16)), " *20")
@@ -66,7 +69,7 @@ if OUT:                                          # ---- from here pins are drive
         g = GPIO[pin]; t = time.perf_counter(); n = up = ch = 0; was = level(g)
         while time.perf_counter() - t < secs: v = level(g); n += 1; up += v; ch += v and not was; was = v
         return ch / secs, 100 * up / n
-    D = [p for p in GPIO if p not in UP]
+    D = [p for p in GPIO if p not in UP and p not in ON]
 if OUT and part("out"):
     seen = []
     def look(): 
@@ -125,21 +128,56 @@ if OUT and part("shapes"):
     for k, one, zero in (("O", (650, 550), (300, 900)), ("B", (750, 400), (350, 800)), ("S", (550, 550), (250, 850)), ("W", (600, 600), (300, 900))):
         g = shoot("Dim integer i, a(1) = (&hF0A500, 0)\nFor i = 1 To 160 : Bitbang WS2812 %s, 11, 1, a(0) : Pause 5 : Next" % k, (.5, 11, 10))
         check("WS2812 %s: each bit's times" % k, near(ns(g[0]), sum((list(one if b else zero) for b in Z), []), 60), "ok")
-    for m in range(4):                           # (three shots: one may begin in the middle of a byte)
-        rise = m in (0, 3); got = []
-        for l in shoot("SPI Open 200000, %d, 8\nTimer = 0\nDo While Timer < 900 : SPI Write 1, &hA5 : Pause 2 : Loop\nSPI Close" % m, *((t, 21, 100, 3, 3) for t in (.3, .5, .7))):
-            d = [int(x) for x in l]; b = [d[i] >> 1 & 1 for i in range(len(d)) if (d[i] >> 2 & 1) == rise and (d[i - 1] >> 2 & 1 if i else 0) != rise]
-            got.append("".join(map(str, b)))
-        check("SPI mode %d: &hA5 at the clock's %s" % (m, "rise" if rise else "fall"), " ".join(got), ".*1?0100101.*")
-    got = []
-    for l in shoot("I2C Open 100, 100\nTimer = 0\nDo While Timer < 1200 : I2C Write &h51, 0, 1, &h3C : Pause 2 : Loop\nI2C Close", *((t, 3, 300, 2, -1) for t in (.3, .5, .7, .9))):
-        d = [int(x) for x in l]; got.append(("S" if d and d[0] == 2 else "-") + "".join(str(d[i] & 1) for i in range(1, len(d)) if d[i] & 2 and not d[i - 1] & 2))
-    check("I2C: start, address &h51, no answer, stop", " ".join(got), ".*S1010001010.*")
+    for bus, at in (("SPI", 21), ("SPI2", 35)):
+      for m in range(4):                           # (three shots: one may begin in the middle of a byte)
+          rise = m in (0, 3); got = []
+          for l in shoot("# Open 200000, %d, 8\nTimer = 0\nDo While Timer < 900 : # Write 1, &hA5 : Pause 2 : Loop\n# Close".replace("#", bus) % m, *((t, at, 100, 3, 3) for t in (.3, .5, .7))):
+              d = [int(x) for x in l]; b = [d[i] >> 1 & 1 for i in range(len(d)) if (d[i] >> 2 & 1) == rise and (d[i - 1] >> 2 & 1 if i else 0) != rise]
+              got.append("".join(map(str, b)))
+          check("%s mode %d: &hA5 at the clock's %s" % (bus, m, "rise" if rise else "fall"), " ".join(got), ".*1?0100101.*")
+    for bus, at in (("I2C", 3), ("I2C2", 27)):
+      got = []
+      for l in shoot("# Open 100, 100\nTimer = 0\nDo While Timer < 1200 : # Write &h51, 0, 1, &h3C : Pause 2 : Loop\n# Close".replace("#", bus), *((t, at, 300, 2, -1) for t in (.3, .5, .7, .9))):
+          d = [int(x) for x in l]; got.append(("S" if d and d[0] == 2 else "-") + "".join(str(d[i] & 1) for i in range(1, len(d)) if d[i] & 2 and not d[i - 1] & 2))
+      check(bus + ": start, address &h51, no answer, stop", " ".join(got), ".*S1010001010.*")
     L = [x[1] / 1000 if len(x) > 1 else 0 for x in map(ns, shoot("Dim integer i, a(250), b(250)\nFor i = 0 To 250 : a(i) = 255 : Next\nTimer = 0\nDo While Timer < 1000 : OneWire Read 11, 0, 240, b() : Loop\nTimer = 0\nDo While Timer < 1000 : OneWire Write 11, 0, 240, a() : Loop", *((t, 11, 100) for t in (.4, .6, .8, 1.5, 1.7, 1.9)), up=11))]
     check("one-wire: a read's low time, 1 to 9 us", "ok" if 1 <= sorted(L[:3])[1] < 9 else str(L), "ok"); check("one-wire: a 1's low time, 1 to 13 us", "ok" if 1 <= sorted(L[3:])[1] < 13 else str(L), "ok"); print("    (us: %s)" % L)
+if OUT and part("linux"):
+    import fcntl, termios
+    for p in ON:
+        if p not in (24, 26): check("pin %d is Linux's" % p, basic("On Error Skip\nSetPin %d, DIN\nPrint MM.ErrMsg$" % p), "Pin %d: Linux has it for .*" % p)
+    if 8 in ON:
+        LOOP = "import fcntl, os, struct, termios\nd = os.open('/dev/ttyAMA0', os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)\nfor k in (termios.TIOCMBIC, termios.TIOCMBIS): fcntl.ioctl(d, k, struct.pack('I', 0x8000))"
+        def line(): time.sleep(.4); subprocess.run(["sudo", "-n", sys.executable, "-c", LOOP], check=True)       # its sending joined to its receiving inside the chip, while MMBasic has it (sudo: no one else may open it then)
+        for b in (9600, 115200, 921600):
+            check("COM1 at %d, sent and received" % b, basic("Dim integer i, n, e\nOpen \"COM1:%d, 4096\" As #1\nPause 900\nFor i = 0 To 255 : Print #1, Chr$(i); : Next\nPause 400\nn = Loc(#1)\nFor i = 0 To 255 : If Asc(Input$(1, #1)) <> i Then Inc e\nNext\nPrint n; e\nClose #1" % b, during=line), " *256 +0")
+        check("COM1's interrupt", basic("Dim integer n\nOpen \"COM1:115200, 256, hit, 10\" As #1\nPause 900\nPrint #1, String$(10, 65);\nPause 100\nPrint n\nEnd\nSub hit\n Inc n, Len(Input$(99, #1))\nEnd Sub", during=line), " *10")
+        d = os.open("/dev/ttyAMA0", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK); fcntl.ioctl(d, termios.TIOCMBIC, struct.pack("I", 0x8000)); os.close(d)
+    if 19 in ON:
+        def spimode(m): d = os.open("/dev/spidev0.0", os.O_RDWR); fcntl.ioctl(d, 0x40046b05, struct.pack("I", m)); os.close(d)
+        for b, v in ((8, "A5"), (16, "A53C"), (24, "123456"), (32, "DEADBEEF")): check("SPI, %d bits sent and received" % b, basic("SPI Open 10000000, 0, %d\nPause 700\nPrint Hex$(SPI(&h%s))\nSPI Close" % (b, v), during=lambda: (time.sleep(.4), spimode(0x20))), v)
+        check("SPI at 25 MHz: 4096 bytes in under 2 ms", basic("Dim integer a(4095)\nDim float t\nSPI Open 25000000, 0, 8\nTimer = 0\nSPI Write 4096, a()\nt = Timer\nPrint t < 2\nSPI Close"), " *1")
+        G = [] 
+        def sel(*at):
+            def f():
+                t = time.time(); G.clear()
+                for x in at: time.sleep(max(0, t + x - time.time())); G.append("%d%d" % (level(8), level(7)))
+            return f
+        basic("SetPin 24, DOUT : SetPin 26, DOUT : Pin(24) = 1 : Pin(26) = 1\nSPI Open 1000000, 0, 8\nPause 600\nPin(24) = 0 : SPI Write 1, 5 : Pause 600\nPin(24) = 1 : Pin(26) = 0 : SPI Write 1, 5 : Pause 600\nPin(26) = 1 : Pause 600\nSPI Close", during=sel(.3, .9, 1.5, 2.1))
+        check("pins 24 and 26 select, and stay while it sends", " ".join(G), "11 01 10 11")
+        check("nothing is sent with both used and both high", basic("SetPin 24, DOUT : SetPin 26, DOUT : Pin(24) = 1 : Pin(26) = 1\nSPI Open 1000000, 0, 8\nOn Error Skip\nSPI Write 1, 5\nPrint MM.ErrMsg$"), "SPI: Linux's needs pin 24 or 26 low.*")
+        check("pin 24 as an input is refused", basic("On Error Skip\nSetPin 24, DIN\nPrint MM.ErrMsg$"), "Pin 24: .*only DOUT.*")
+        check("the time of a select, in us (under 15)", basic("Dim integer i\nDim float t\nSetPin 24, DOUT\nTimer = 0\nFor i = 1 To 5000 : Pin(24) = i And 1 : Next\nt = Timer\nPrint t / 5 < 15"), " *1")
+if OUT and part("linuxshapes"):
+    CAP = os.path.join(HOME, "piocap"); subprocess.run(["gcc", "-O2", "-o", CAP, os.path.join(HERE, "piocap.c")], check=True)
+    for m in (3, 0, 2, 1):                       # the first byte after SPI OPEN, from the fall of pin 24: digits of pin 26, 24, 21, 19, 23 (the clock) from the lowest
+        r = []
+        basic("SetPin 24, DOUT : Pin(24) = 1\nSPI Open 200000, %d, 8\nPause 900\nPin(24) = 0 : SPI Write 1, &hA5 : Pin(24) = 1\nPause 300\nSPI Close" % m, during=lambda: (time.sleep(.3), r.append(subprocess.run([CAP, "7", "350", "5", "-2"], capture_output=True, text=True).stdout.strip())))
+        d = [ord(x) - 48 for x in r[0]]; rise = m in (0, 3); low = [x for x in d if not x & 2]; b = "".join(str(low[i] >> 3 & 1) for i in range(1, len(low)) if (low[i] >> 4 & 1) == rise and (low[i - 1] >> 4 & 1) != rise)
+        check("SPI mode %d, its first byte: &hA5 and no more" % m, b + (" clock at rest wrong" if low and low[0] >> 4 & 1 != m >> 1 else "") + ("" if d and d[-1] & 2 else " (still low at the end)"), "10100101( .still low at the end.)?")
 if OUT and part("quit"):
     basic("SetPin 11, DOUT : Pin(11) = 1\nSetPin 37, DOUT : Pin(37) = 0\nPWM 1, 1000, 50, 50\nPWM 2, 1000, 50, 50\nSPI Open 100000, 0, 8"); L = levels(); b = [p for p in D if L[GPIO[p]][0] not in ("ip", "no")]
     c.send("QUIT\r"); time.sleep(1); L = levels(); check("QUIT: inputs again (%d were not)" % len(b), str([p for p in D if L[GPIO[p]][0] not in ("ip", "no")]), r"\[\]")
-c.close(); L = open(LOG, errors="replace").read()
+c.send("QUIT\r"); time.sleep(.5); c.close(); L = open(LOG, errors="replace").read()
 if "fault" in L: print("WRONG: a fault in the log"); bad += 1
 print("%d wrong" % bad); sys.exit(1 if bad else 0)

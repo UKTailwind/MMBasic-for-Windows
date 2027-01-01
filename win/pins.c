@@ -315,11 +315,11 @@ static HAL_StatusTypeDef SpiDo(const SPI_HandleTypeDef *h, const uint8_t *t, uin
     Spi *s = SpiOf(h); int w = s && s->bits > 16 ? 4 : s && s->bits > 8 ? 2 : 1;
     if(!Pi || !s || !s->open) { if(r) memset(r, 0xFF, n * w); return HAL_OK; }
     if(s->open == 2) {                          /* on the wire the highest first */
-        static uint8_t a[4096], b[4096]; int k = s->bits / 8;
+        static uint8_t a[4096], b[4096]; int k = s->bits / 8; const char *why;
         for(uint32_t at = 0; at < n;) {
             uint32_t m = n - at > sizeof(a) / k ? sizeof(a) / k : n - at;
             for(uint32_t i = 0; i < m; i++) for(int j = 0; j < k; j++) a[i * k + j] = t ? t[(at + i) * w + k - 1 - j] : 0;
-            if(!OsSpiXfer(s == &S[1], s->hz, a, b, m * k)) return HAL_ERROR;
+            if(!OsSpiXfer(s == &S[1], s->hz, a, b, m * k, &why)) { if(why) error("SPI: $", why); return HAL_ERROR; }
             if(r) for(uint32_t i = 0; i < m; i++) for(int j = 0; j < w; j++) r[(at + i) * w + j] = j < k ? b[i * k + k - 1 - j] : 0;
             at += m;
         }

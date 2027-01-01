@@ -81,9 +81,24 @@ static void Config(struct gpio_v2_line_config *c, int mode, int pull, int level,
     if(edges & OSPIN_FALL) c->flags |= GPIO_V2_LINE_FLAG_EDGE_FALLING;
     if(mode != OSPIN_IN) { c->num_attrs = 1; c->attrs[0].mask = 1; c->attrs[0].attr.id = GPIO_V2_LINE_ATTR_ID_OUTPUT_VALUES; c->attrs[0].attr.values = level; }
 }
+/* pins 24 and 26 (GPIO 8 and 7) are select lines of Linux's SPI when that is switched on, and no one else can have them: as outputs they are
+   worked through it. An empty message that keeps its select line makes it low, one that does not makes it high again. */
+static int CsFd[2] = {-1, -1}, CsLow[2];
+#define CS(g) (((g) == 8 || (g) == 7) && CsFd[8 - (g)] >= 0)
+static int SpiSend(int fd, const void *t, void *r, int n, uint32_t hz, int keep) {
+    struct spi_ioc_transfer x; memset(&x, 0, sizeof(x));
+    x.tx_buf = (uintptr_t)t; x.rx_buf = (uintptr_t)r; x.len = n; x.speed_hz = hz; x.bits_per_word = 8; x.cs_change = keep;
+    return ioctl(fd, SPI_IOC_MESSAGE(1), &x) >= 0;
+}
+static void Select(int k, int level) { if(CsLow[k] == !level) return; CsLow[k] = !level; SpiSend(CsFd[k], NULL, NULL, 0, 1000000, !level); }
 static void *Changes(void *p);
 static const char *SetLine(int g, int mode, int pull, int level, int edges) {           /* with the lock */
-    static char m[100]; struct gpio_v2_line_config c;
+    static char m[100]; struct gpio_v2_line_config c; const char *only = "it is Linux's SPI's select line: only DOUT is possible";
+    if(CS(g)) {
+        if(mode == OSPIN_OUT) { Select(8 - g, level); return NULL; }
+        Select(8 - g, 1); close(CsFd[8 - g]); CsFd[8 - g] = -1;
+        return mode == OSPIN_FREE ? NULL : only;
+    }
     if(mode == OSPIN_FREE) {
         if(Fd[g] < 0) return NULL;
         Config(&c, OSPIN_IN, RESTS(g), 0, 0); ioctl(Fd[g], GPIO_V2_LINE_SET_CONFIG_IOCTL, &c);
@@ -103,6 +118,10 @@ static const char *SetLine(int g, int mode, int pull, int level, int edges) {   
             struct gpio_v2_line_info i; int e = errno;
             memset(&i, 0, sizeof(i)); i.offset = g;
             if(e != EBUSY || ioctl(Chip, GPIO_V2_GET_LINEINFO_IOCTL, &i)) return strerror(e);
+            if((g == 8 || g == 7) && !strncmp(i.consumer, "spi0 CS", 7)) {
+                if(mode != OSPIN_OUT) return only;
+                if((CsFd[8 - g] = open(g == 8 ? "/dev/spidev0.0" : "/dev/spidev0.1", O_RDWR | O_CLOEXEC)) >= 0) { CsLow[8 - g] = 0; Select(8 - g, level); return NULL; }
+            }
             snprintf(m, sizeof(m), "Linux has it in use (%.31s)", *i.consumer ? i.consumer : "by another program");
             return m;
         }
@@ -123,8 +142,8 @@ const char *OsPinSet(int g, int mode, int pull, int level, int edges) {
     pthread_mutex_lock(&Lock); r = Ending && mode > OSPIN_IN ? "MMBasic is ending" : SetLine(g, mode, pull, level, edges); pthread_mutex_unlock(&Lock);
     return r;
 }
-void OsPinPut(int g, int level) { struct gpio_v2_line_values v = {level != 0, 1}; ioctl(Fd[g], GPIO_V2_LINE_SET_VALUES_IOCTL, &v); }
-int OsPinGet(int g) { struct gpio_v2_line_values v = {0, 1}; ioctl(Fd[g], GPIO_V2_LINE_GET_VALUES_IOCTL, &v); return v.bits & 1; }
+void OsPinPut(int g, int level) { if(CS(g)) { Select(8 - g, level); return; } struct gpio_v2_line_values v = {level != 0, 1}; ioctl(Fd[g], GPIO_V2_LINE_SET_VALUES_IOCTL, &v); }
+int OsPinGet(int g) { if(CS(g)) return !CsLow[8 - g]; struct gpio_v2_line_values v = {0, 1}; ioctl(Fd[g], GPIO_V2_LINE_GET_VALUES_IOCTL, &v); return v.bits & 1; }
 int OsPinLevel(int g, uint32_t *n) { *n = Count[g]; ORDER(); return Lvl[g]; }
 
 /* what Linux has seen change, taken by a thread and given to the interpreter's, as an interrupt */
@@ -315,7 +334,7 @@ const char *OsPulses(int g, const uint8_t *p, int n, int a, int b, int c) {     
 }
 
 /* ---- Linux's own I2C and SPI, where they are switched on: bus 0 is the CMM2's I2C and SPI, 1 its I2C2 and SPI2 ---- */
-static int I2cFd[2] = {-1, -1}, SpiFd[2] = {-1, -1}; static uint32_t I2cLate[2];
+static int I2cFd[2] = {-1, -1}, SpiFd[2][2] = {{-1, -1}, {-1, -1}}, SpiMode[2]; static uint32_t I2cLate[2];
 static int Opened(int *f, const char *dev, const char **why) {
     *why = NULL;
     if(*f >= 0) close(*f);
@@ -338,17 +357,41 @@ int OsI2cXfer(int bus, int addr, const uint8_t *w, int wn, uint8_t *r, int rn, u
     }
     return errno == ETIMEDOUT ? 2 : 1;
 }
+/* Linux makes a select line low while it sends, and cannot be told not to: so it sends by the line that the program has low, else by one that the program does not use */
+static int SendBy(int bus, int *keep) {
+    *keep = 0;
+    if(bus) return 0;
+    for(int k = 0; k < 2; k++) if(CsFd[k] >= 0 && CsLow[k]) { *keep = 1; return k; }
+    return CsFd[0] < 0 ? 0 : CsFd[1] < 0 && SpiFd[0][1] >= 0 ? 1 : -1;
+}
+static void SpiModeIs(int bus, int mode) {      /* the clock takes its level at rest only when something is sent: here, and not with the program's first byte */
+    uint32_t m = mode; uint8_t ff = 0xFF; int keep, k = SendBy(bus, &keep), was = SpiMode[bus];
+    for(int i = 0; i < 2; i++) {
+        if(SpiFd[bus][i] < 0) continue;
+        ioctl(SpiFd[bus][i], SPI_IOC_WR_MODE32, &m);           /* (which makes the select line high) */
+        if(!bus && CsFd[i] >= 0 && CsLow[i]) { CsLow[i] = 0; Select(i, 0); }
+    }
+    SpiMode[bus] = mode;
+    if((mode ^ was) & 2) SpiSend(SpiFd[bus][k < 0 ? 0 : k], &ff, NULL, 1, 1000000, keep);
+}
 int OsSpiOpen(int bus, int mode, const char **why) {
-    uint32_t m = mode | SPI_NO_CS;
-    if(!Opened(&SpiFd[bus], bus ? "/dev/spidev1.0" : "/dev/spidev0.0", why)) return 0;
-    if(ioctl(SpiFd[bus], SPI_IOC_WR_MODE32, &m)) { m = mode; ioctl(SpiFd[bus], SPI_IOC_WR_MODE32, &m); }
+    const char *no;
+    if(!Opened(&SpiFd[bus][0], bus ? "/dev/spidev1.0" : "/dev/spidev0.0", why)) return 0;
+    Opened(&SpiFd[bus][1], bus ? "/dev/spidev1.1" : "/dev/spidev0.1", &no);
+    SpiModeIs(bus, mode);
     return 1;
 }
-void OsSpiClose(int bus) { if(SpiFd[bus] >= 0) close(SpiFd[bus]); SpiFd[bus] = -1; }
-int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n) {
-    struct spi_ioc_transfer x; memset(&x, 0, sizeof(x));
-    x.tx_buf = (uintptr_t)t; x.rx_buf = (uintptr_t)r; x.len = n; x.speed_hz = hz; x.bits_per_word = 8;
-    return ioctl(SpiFd[bus], SPI_IOC_MESSAGE(1), &x) >= 0;
+void OsSpiClose(int bus) {
+    if(SpiFd[bus][0] < 0) return;
+    SpiModeIs(bus, 0);                          /* (the clock low, as the next to use it expects) */
+    for(int i = 0; i < 2; i++) { if(SpiFd[bus][i] >= 0) close(SpiFd[bus][i]); SpiFd[bus][i] = -1; }
+}
+int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n, const char **why) {
+    int keep, k = SendBy(bus, &keep);
+    *why = NULL;
+    if(k < 0) *why = "Linux's needs pin 24 or 26 low while it sends, when a program has both (see spi0-0cs in the guide)";
+    else if(!SpiSend(SpiFd[bus][k], t, r, n, hz, keep)) *why = strerror(errno);
+    return !*why;
 }
 
 int OsTemperature(double *t) { char b[32]; if(!Text("/sys/class/thermal/thermal_zone0/temp", b, sizeof(b))) return 0; *t = atoi(b) / 1000.0; return 1; }

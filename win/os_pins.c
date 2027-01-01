@@ -15,5 +15,5 @@ void OsI2cClose(int bus) { (void)bus; }
 int OsI2cXfer(int bus, int addr, const uint8_t *w, int wn, uint8_t *r, int rn, uint32_t timeout) { (void)bus; (void)addr; (void)w; (void)wn; (void)r; (void)rn; (void)timeout; return 1; }
 int OsSpiOpen(int bus, int mode, const char **why) { (void)bus; (void)mode; *why = 0; return 0; }
 void OsSpiClose(int bus) { (void)bus; }
-int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n) { (void)bus; (void)hz; (void)t; (void)r; (void)n; return 0; }
+int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n, const char **why) { (void)bus; (void)hz; (void)t; (void)r; (void)n; *why = 0; return 0; }
 int OsTemperature(double *t) { (void)t; return 0; }

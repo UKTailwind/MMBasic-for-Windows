@@ -162,7 +162,7 @@ void OsI2cClose(int bus);
 int OsI2cXfer(int bus, int addr, const uint8_t *w, int wn, uint8_t *r, int rn, uint32_t timeout);
 int OsSpiOpen(int bus, int mode, const char **why);
 void OsSpiClose(int bus);
-int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n);
+int OsSpiXfer(int bus, uint32_t hz, const uint8_t *t, uint8_t *r, int n, const char **why);
 int OsTemperature(double *t);                   /* this computer's, in degrees: 0, not known */
 const char *OsStartFile(const char **args);
 const char *OsHomeDir(void);                                    /* Documents\MMBasic, made if need be */
