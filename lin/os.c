@@ -496,6 +496,7 @@ int main(int argc, char **argv) {
     clock_gettime(CLOCK_MONOTONIC, &Start);
     const char *lg = OsOptionText("log");
     if(lg) LogFile = open(*lg ? lg : "mmbasic.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    { int OsMenu(void); if(OsMenu()) return 0; }
     if(OsOptionText("testfault")) TestFault = 3000;
     dl_iterate_phdr(Parts, NULL);
     MemoryMap();

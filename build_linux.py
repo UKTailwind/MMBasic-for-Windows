@@ -126,8 +126,9 @@ def generated():
     n = "/* made by build.py: files that are in the exe, by their names on drive A: */\nstatic const struct { const char *path; int id; } OwnFiles[] = {\n" + "".join('    {"%s", %d},\n' % (f[4:], 100 + i) for i, f in enumerate(fs))
     n += "".join('    {"/%s/%s.%s", 0},\n' % (x, x, "app" if x == "printer" else "mod") for x in OWNS) + "    {0, 0}\n};\n"
     s = "/* made by build_linux.py: the files that are in the program (lin/os.c, OsResource) */\n        .section .note.GNU-stack,\"\",%progbits\n        .section .rodata\n        .balign 16\n        .globl OwnData\nOwnData:\n"
-    s += "".join("        .quad %d, f%d, e%d - f%d\n" % (100 + i, i, i, i) for i in range(len(fs))) + "        .quad 1, icon, 16384\n        .quad 0, 0, 0\n"
+    s += "".join("        .quad %d, f%d, e%d - f%d\n" % (100 + i, i, i, i) for i in range(len(fs))) + "        .quad 1, icon, 16384\n        .quad 2, png, epng - png\n        .quad 0, 0, 0\n"
     s += '        .balign 16\nicon:   .incbin "%s"\n' % os.path.abspath("lin/icon64.argb")
+    s += '        .balign 16\npng:    .incbin "%s"\nepng:   .byte 0\n' % os.path.abspath("lin/mmbasic.png")
     s += "".join('        .balign 16\nf%d:     .incbin "%s"\ne%d:     .byte 0\n' % (i, os.path.abspath(f), i) for i, f in enumerate(fs))
     for p, t in (("win/builtin.h", h), ("win/ownfiles.h", n), (B + "/data.S", s)):
         if not os.path.exists(p) or open(p, newline="").read().replace("\r\n", "\n") != t: open(p, "w", newline="\n").write(t)
@@ -160,6 +161,7 @@ def renamed(objs):
         subprocess.run(["objcopy", "--redefine-syms=" + B + "/rename.txt", o, o[:-2] + ".mm.o"], check=True); return o[:-2] + ".mm.o"
     print("renamed: " + " ".join(both))
     with cf.ThreadPoolExecutor(os.cpu_count()) as ex: return list(ex.map(one, objs))
+OLD = "fmod atan2f log10f sqrtf __isoc23_strtol __isoc23_strtoll __isoc23_strtoul __isoc23_strtoull __isoc23_sscanf arc4random".split(); NEEDS = (2, 35)      # lin/old.c
 def link(objs):
     own = [o for o in OWN if os.path.exists(o)]
     if own and len(own) != len(OWN): sys.exit("not all of the 6 modules are there: " + " ".join(own))
@@ -169,7 +171,7 @@ def link(objs):
     subprocess.run(["gcc", "-c", B + "/data.S", "-o", B + "/data.o"], check=True)
     open(B + "/objs.txt", "w").write("\n".join(shared_objs + objs["own"] + own + [B + "/data.o"]))
     exe = B + "/mmbasic"
-    r = subprocess.run(["g++"] + ARCH + ["-no-pie", "-o", exe, "@" + B + "/objs.txt", "-static-libgcc", "-static-libstdc++", "-Wl,-T," + B + "/mm.ld",
+    r = subprocess.run(["g++"] + ARCH + ["-no-pie", "-o", exe, "@" + B + "/objs.txt", "-static-libgcc", "-static-libstdc++"] + ["-Wl,--wrap=" + n for n in OLD] + ["-Wl,-T," + B + "/mm.ld",
         "-Wl,-Ttext-segment=0x10000000,-z,norelro,-z,noexecstack,-Map=" + B + "/mmbasic.map"] + ([] if own else ["-Wl,--unresolved-symbols=ignore-all"] if "--try" in sys.argv else []) + LIBS, capture_output=True, text=True, errors="replace")
     if r.returncode:
         u = {}
@@ -179,6 +181,8 @@ def link(objs):
         print("%d undefined" % len(u)); print("\n".join("%-34s %s" % (k, " ".join(sorted(v))[:90]) for k, v in sorted(u.items())))
         print("\n".join(l for l in r.stderr.splitlines() if "undefined" not in l and "in function" not in l and "more undefined" not in l)[:3000])
         return 1
-    subprocess.run(["cp", exe, os.path.join(ROOT, "mmbasic.new")], check=True); os.replace(os.path.join(ROOT, "mmbasic.new"), os.path.join(ROOT, "mmbasic")); print("mmbasic %d bytes" % os.path.getsize(exe)); return 0
+    subprocess.run(["cp", exe, os.path.join(ROOT, "mmbasic.new")], check=True); os.replace(os.path.join(ROOT, "mmbasic.new"), os.path.join(ROOT, "mmbasic")); print("mmbasic %d bytes" % os.path.getsize(exe))
+    v = [(tuple(int(x) for x in m[0].split(".")), m[1]) for m in re.findall(r"GLIBC_([\d.]+)\)?\s+(\w+)", subprocess.run(["objdump", "-T", exe], capture_output=True, text=True, check=True).stdout)]; new = sorted({n for a, n in v if a > NEEDS})
+    print("needs glibc %d.%d or later" % max(a for a, n in v)[:2] + (": more than %d.%d, for %s (lin/old.c)" % (NEEDS + (" ".join(new),)) if new else "")); return 0
 LIBS = sdl("--static-libs" if "MMB_SDL" in os.environ else "--libs") + ["-lm", "-lpthread", "-ldl"]
 if __name__ == "__main__": sys.exit(main())
