@@ -349,7 +349,14 @@ void WinCrash(uint32_t pc, uint32_t lr, uint32_t addr) {
     SCB->BFAR = addr;
     CrashRestart(f);
 }
-void WinCrashLoop(void) { OsFatal("MMBasic failed three times as it started. The file flash.bin in %LOCALAPPDATA%\\MMBasic holds its options: move it away to start afresh."); }
+void WinCrashLoop(void) {
+#ifdef _WIN32
+#define KEPT "%LOCALAPPDATA%\\MMBasic"
+#else
+#define KEPT "~/.local/share/mmbasic"
+#endif
+    OsFatal("MMBasic failed three times as it started. The file flash.bin in " KEPT " holds its options: move it away to start afresh.");
+}
 void WinFirstStart(void) {                      /* the keyboard's country, from Windows (usb.c uses Windows' own letters all the same) */
     static const struct { int lang, kb; } k[] = {{0x0409, CONFIG_US}, {0x07, CONFIG_DE}, {0x0C, CONFIG_FR}, {0x10, CONFIG_IT}, {0x0A, CONFIG_ES}, {0x0813, CONFIG_BE}, {0x080C, CONFIG_BE}};
     int l = OsKeyboardLanguage(), n = CONFIG_UK;

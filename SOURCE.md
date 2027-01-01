@@ -4,8 +4,8 @@ The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch 
 a layer of its own.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit 6db5846 (1 January 2027: 8.00.00RC8 with the corrections for OPTION PICOMITE, and those for tabs and LPT1:).
-Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 6db5846..`
+`core/` is the CMM2's source as of its commit d49b409 (1 January 2027: 8.00.00RC8 with the corrections for OPTION PICOMITE, tabs, LPT1:, the network and infra-red remotes).
+Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log d49b409..`
 
 ## How it is put together
 

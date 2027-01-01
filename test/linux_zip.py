@@ -2,7 +2,7 @@
 """linux_zip.py [-small] PROGRAMS.zip OUT.zip [apps-linux/MACHINE]: Windows' programs zip with the Linux builds of its apps in it, for the tests (not made smaller, without -small)."""
 import glob, os, platform, re, sys, zipfile
 SMALL = "-small" in sys.argv; SMALL and sys.argv.remove("-small"); HOW = zipfile.ZIP_DEFLATED if SMALL else zipfile.ZIP_STORED
-A = sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/apps-linux/" + platform.machine(); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}
+A = sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/apps-linux/" + (os.environ.get("MMB_ARCH") or platform.machine()); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}
 mine = {PUT.get(d, d + "/") + os.path.basename(f): f for f in glob.glob(A + "/*/*") if f.endswith((".app", ".mod")) for d in [os.path.basename(os.path.dirname(f))]}; src = zipfile.ZipFile(sys.argv[1]); no = []
 VERSION = "8.00.00RC2"
 START = """Getting started with the programs of MMBasic for Linux

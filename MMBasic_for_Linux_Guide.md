@@ -7,12 +7,12 @@
 ## What it is
 
 MMBasic for Linux is the BASIC of the Colour Maximite 2 (CMM2) in a window on your PC. It is made from the same source as the
-CMM2's firmware. So the language, the graphics, the sound, the editor and the network commands are the same ones, and a program
+CMM2's firmware. On a Raspberry Pi it works the pins too. So the language, the graphics, the sound, the editor and the network commands are the same ones, and a program
 written on one runs on the other.
 
 It is one file, `mmbasic`. There is nothing to install, and no other file is needed. It needs:
 
-- a PC with a 64-bit Intel or AMD processor, made in about 2009 or later. A version for the Raspberry Pi is in testing;
+- a PC with a 64-bit Intel or AMD processor, made in about 2009 or later, or a Raspberry Pi 4 or 5 (see [On a Raspberry Pi](#on-a-raspberry-pi));
 - a Linux from 2022 or later, such as Linux Mint 21, Ubuntu 22.04, Debian 12 or Fedora 36, or anything newer than those.
 
 You can use it:
@@ -46,6 +46,7 @@ These links always open the newest version.
 - [Printing, speech, fonts, SQL, GIT and NN](#printing-speech-fonts-sql-git-and-nn)
 - [Apps](#apps)
 - [Memory](#memory)
+- [On a Raspberry Pi](#on-a-raspberry-pi)
 - [Commands that a CMM2 does not have](#commands-that-a-cmm2-does-not-have)
 - [What is not there](#what-is-not-there)
 - [If something goes wrong](#if-something-goes-wrong)
@@ -67,7 +68,7 @@ These links always open the newest version.
 | **Machine code** | CSUBs made for a CMM2 or a PicoMite run as they are |
 | **Apps** | Over 40, from a BBC Micro to a 386 PC |
 
-What it cannot do is work real pins, as a PC has none. See [What is not there](#what-is-not-there).
+On a PC it cannot work real pins, as a PC has none. On a Raspberry Pi it can: see [On a Raspberry Pi](#on-a-raspberry-pi).
 
 ## Getting started
 
@@ -289,9 +290,9 @@ Linux gives serial ports names, and MMBasic gives each a number. `LIST COM PORTS
 
 | In MMBasic | In Linux | What it is |
 |---|---|---|
-| `COM1`, `COM2` | `/dev/ttyS0`, `/dev/ttyS1` | sockets on the PC itself |
+| `COM1`, `COM2` | `/dev/ttyS0`, `/dev/ttyS1` | sockets on the PC itself. On a Raspberry Pi there is only `COM1`, on pins 8 and 10: [switch it on first](#com1-the-serial-port-on-pins-8-and-10) |
 | `COM4`, `COM5` ... | `/dev/ttyUSB0`, `/dev/ttyUSB1` ... | USB to serial adapters: CH340, FTDI, CP210x, PL2303 |
-| `COM21`, `COM22` ... | `/dev/ttyACM0`, `/dev/ttyACM1` ... | boards that are a serial port themselves: a PicoMite, an Arduino |
+| `COM21`, `COM22` ... | `/dev/ttyACM0`, `/dev/ttyACM1` ... | boards that are a serial port themselves: a PicoMite, an Arduino, a u-blox GPS on USB |
 | `COM41` and on | the other `/dev/ttyS` | more of the PC's own |
 
 So `OPEN "COM21:115200" AS #1` opens the first PicoMite that is plugged in.
@@ -301,6 +302,10 @@ Linux lets only members of the group `dialout` use them. If MMBasic says *this u
 ```
 sudo adduser $USER dialout
 ```
+
+**A GPS** works as on a CMM2, on USB or on a Raspberry Pi's pins 8 and 10: `OPEN "COM21:9600" AS GPS` or `OPEN "COM1:9600" AS GPS`, and then `GPS(VALID)`, `GPS(LATITUDE)` and the others. It needs the sky, or at least
+a window, and the first position can take some minutes. Its time can be two seconds ahead at first: the satellites send the present number of leap seconds only every 12.5 minutes, and a GPS without a battery forgets it when it is switched off. With `OPTION TIMEZONE` set, MMBasic takes
+its own clock from the GPS. The computer's clock is not changed.
 
 ## The network
 
@@ -414,6 +419,293 @@ OPTION MEMORY LARGE
 MMBasic restarts with it, and it is kept. `OPTION MEMORY CMM2` goes back. `MM.INFO(OPTION MEMORY)` tells a program which it has. `mmbasic -large` does it for
 one run.
 
+## On a Raspberry Pi
+
+MMBasic for Linux also runs on a **Raspberry Pi 4 or 5**, with the 64-bit Raspberry Pi OS from 2023 (Bookworm) or later. `uname -m` in a terminal must say
+`aarch64`: on the 32-bit system it does not run. All of this guide is true there too, with two differences: the name of the download, and the pins.
+
+Download `MMBasic_for_Raspberry_Pi.tar.gz`, open a terminal and type this line:
+
+```
+tar xzf ~/Downloads/MMBasic_for_Raspberry_Pi.tar.gz -C ~ && sudo ~/mmbasic/install
+```
+
+### Before you connect anything
+
+- **The pins are for 3.3 V only.** A CMM2's stand 5 V as inputs. A Pi's do not, and 5 V on any of them damages the Pi. A device that works at 5 V can take its power from pin 2 or 4, but its output
+  must not go straight to a pin. Two resistors bring it down: 1 k from the output to the pin, and 2 k from the pin to ground.
+- **Switch the Pi off** before you connect or remove anything.
+- A pin gives enough current for an LED with a resistor of 330 ohms (16 mA at the most, and about 50 mA from all the pins together). A motor, a relay or a lamp needs a transistor or a driver board.
+- **There are no analogue inputs.** `SETPIN n, AIN` is an error. A converter chip on I2C or SPI does that work, as in the Enviro pHAT example below.
+
+### The pins and what they are for
+
+The CMM2's connector was laid out like the Pi's, so the pins have the same numbers in MMBasic: their places on the connector. `SETPIN 12, DOUT` is pin 12 on both. Books about the Pi often
+use GPIO numbers instead. They are in the table, but MMBasic does not use them.
+
+Here is the connector as you see it with the USB sockets at the bottom. Every pin that has a GPIO number can be an input or an output. Its other uses are beside it.
+
+| Other uses | GPIO | Pin | Pin | GPIO | Other uses |
+|---|---|---|---|---|---|
+| **3.3 V** | | **1** | **2** | | **5 V** |
+| I2C data | 2 | **3** | **4** | | **5 V** |
+| I2C clock | 3 | **5** | **6** | | **ground** |
+| counter 1 | 4 | **7** | **8** | 14 | COM1 sends |
+| **ground** | | **9** | **10** | 15 | COM1 receives |
+| | 17 | **11** | **12** | 18 | PWM 1A |
+| counter 2 | 27 | **13** | **14** | | **ground** |
+| counter 3 | 22 | **15** | **16** | 23 | |
+| **3.3 V** | | **17** | **18** | 24 | counter 5 |
+| SPI data out | 10 | **19** | **20** | | **ground** |
+| SPI data in | 9 | **21** | **22** | 25 | PWM 1B |
+| SPI clock | 11 | **23** | **24** | 8 | counter 4 |
+| **ground** | | **25** | **26** | 7 | |
+| I2C2 data | 0 | **27** | **28** | 1 | I2C2 clock |
+| PWM 1C | 5 | **29** | **30** | | **ground** |
+| PWM 2B | 6 | **31** | **32** | 12 | infra-red receiver |
+| | 13 | **33** | **34** | | **ground** |
+| SPI2 data in | 19 | **35** | **36** | 16 | PWM 2A |
+| | 26 | **37** | **38** | 20 | SPI2 data out |
+| **ground** | | **39** | **40** | 21 | SPI2 clock |
+
+- Pins 3 and 5 are always pulled up to 3.3 V by resistors on the Pi. Use them for I2C, and not for a button to 3.3 V.
+- Pins 27 and 28 are where an add-on board ("HAT") has its identity chip. Leave them free if you have one fitted.
+- Pins 41 to 46 of a CMM2 are not on a Pi, and there is no `COM2`.
+
+### Switching the pins on
+
+**The line above that puts MMBasic in place does it all.** Its second half, `sudo ~/mmbasic/install`, sets the Pi up for MMBasic once, asks for your password, and offers to restart the Pi at the end:
+
+| What it sets | What it is for |
+|---|---|
+| real-time for programs that use the pins | sensors such as a DHT22 or DS18B20, `PULSE`, `PULSIN`, servos: Linux no longer interrupts them in the middle |
+| the serial port on, and no login on it | `COM1`, on pins 8 and 10 |
+| Linux's fast SPI on | displays on pins 19, 21 and 23 |
+| your right to use the pins | a user added later may not have it |
+| MMBasic in the menu | under *Programming* |
+
+It leaves everything else as it is. Inputs, outputs, interrupts, counting, `PWM`, sensors, infra-red, I2C, I2C2 and SPI2 need nothing switched on at all.
+
+This shows how everything stands, and changes nothing:
+
+```
+~/mmbasic/install check
+```
+
+And this puts the Pi's settings back as they were before, if you want pins 8, 10, 19, 21 and 23 for other things:
+
+```
+sudo ~/mmbasic/install undo
+```
+
+**Real-time** means that Linux gives MMBasic one of the Pi's four processors, undisturbed, for the moment that a sensor or a pulse takes: a few thousandths of a second as a rule. The other three carry on. Without it
+everything works too, but a busy Pi then spoils some readings. It is one line in the file `/etc/security/limits.d/mmbasic.conf`, which lets members of the group `gpio` ask for it.
+
+### COM1: the serial port on pins 8 and 10
+
+`sudo ~/mmbasic/install` has switched it on. On a new Pi it is off, or Linux uses it for itself.
+
+**To switch it by hand,** open the Pi's menu, then *Preferences*, then *Control Centre* (*Raspberry Pi Configuration* on Bookworm). Under *Interfaces*, *Serial Port* has to be **on** and *Serial Console*
+**off**. Then restart the Pi.
+
+**To check it,** type `LIST COM PORTS` in MMBasic. It must show `COM1`. If it does not, `OPEN "COM1:9600" AS #1` says that COM1 *is not switched on in Linux*.
+If the device receives text that your program did not send, *Serial Console* is still on.
+
+**To connect a device,** switch the Pi off. Then join the two crosswise, and their grounds:
+
+| The device's | goes to the Pi's |
+|---|---|
+| output (TX) | pin 10 |
+| input (RX) | pin 8 |
+| ground (GND) | pin 6, or any other ground |
+
+The signals must be of 3.3 V. A device with 5 V signals needs the two resistors described above, and one with a real RS-232 socket needs a converter.
+
+While the port is on, pins 8 and 10 are for `COM1` only. To have them back, switch *Serial Port* off in the same place, and restart.
+
+**For a second port,** use a USB to serial adapter. There is no `COM2` on the connector. An adapter is `COM4`, a second one `COM5`, and nothing has to be switched on.
+
+### I2C: pins 3 and 5, and pins 27 and 28
+
+**There is nothing to switch on.** MMBasic makes the I2C signals by itself. Switch the Pi off, then connect the device:
+
+| The device's | `I2C` | `I2C2` |
+|---|---|---|
+| data (SDA) | pin 3 | pin 27 |
+| clock (SCL) | pin 5 | pin 28 |
+| power (3.3 V) | pin 1 | pin 17 |
+| ground (GND) | pin 9 | pin 25 |
+
+Both wires of an I2C bus need a resistor to 3.3 V. Pins 3 and 5 have them on the Pi. Pins 27 and 28 do not. Most modules bring their own, but a bare chip there needs 4.7 k from each wire to 3.3 V.
+
+This program shows the address of every device that answers, as the other I2C commands want it:
+
+```
+Dim integer a, n
+I2C OPEN 100, 100
+For a = 8 To 119
+  I2C CHECK a
+  If MM.I2C = 0 Then
+    Print "A device at address &H" + Hex$(a, 2)
+    n = n + 1
+  EndIf
+Next
+I2C CLOSE
+Print n; " found"
+```
+
+For pins 27 and 28, write `I2C2 OPEN`, `I2C2 CHECK` and `I2C2 CLOSE`. `MM.I2C` stays as it is: it is the result of both. The speed is 60 to 200 kHz, whatever you ask for, which is enough for most devices.
+
+**Linux's own I2C** can stay off. Switch it on only if another program, one in Python for example, needs it. That is *I2C* under *Interfaces* in the same window, or this line, and no restart is needed:
+
+```
+sudo raspi-config nonint do_i2c 0
+```
+
+MMBasic then uses it too, for `I2C` only and at 100 kHz, and pins 3 and 5 are for I2C and nothing else. With `1` in place of `0` it is off again.
+
+### SPI: pins 19, 21 and 23, and pins 38, 35 and 40
+
+`sudo ~/mmbasic/install` has switched on Linux's own SPI for the first of them, as a display needs it. Pins 19, 21 and 23 are then for SPI only. Pins 24 and 26 are its select lines: a program can use
+them as outputs, but not as inputs. To have these five pins for other things, switch *SPI* off under *Interfaces* in the Pi's *Control Centre*. `SPI` still works then, but slowly, as MMBasic makes the signals itself,
+which is how `SPI2` always works.
+
+What it gains, measured on a Pi 4 with a 4-inch display of 480 x 320 pixels (Waveshare's *4inch RPi LCD (A)*, on pins 1 to 26): a whole picture takes 9 seconds without it, 0.17 seconds with it at
+16 MHz and 0.1 seconds at 32 MHz. The touch chip of such a display (XPT2046) is on the same SPI, and has to be read slowly: close the SPI, open it again at 125 kHz, read, and go back to the display's speed.
+Wait 0.3 seconds after the first contact before you trust a position.
+
+### Servos and PWM
+
+A servo needs nothing more than the [real-time](#switching-the-pins-on) that `sudo ~/mmbasic/install` has set. Connect it to any of these pins:
+
+| Output | Pin |
+|---|---|
+| `SERVO 1` or `PWM 1`, the first | 12 |
+| the second | 22 |
+| the third | 29 |
+| `SERVO 2` or `PWM 2`, the first | 36 |
+| the second | 31 |
+
+On a Pi 5 its own pulse machines make up to four outputs exactly, at any speed.
+
+On a Pi 4 MMBasic makes the pulses itself. In real-time they are steady: with an oscilloscope on pin 22, pulses of 1.5 ms were never more than about 0.01 ms too long, with the Pi at rest and with eight endless
+programs running. This holds up to 500 Hz. Faster PWM, up to 20 kHz, does not have real-time: it is good for lamps and motors, and while it runs on one output, a servo on another may twitch.
+
+A servo takes its power from 5 V (pin 2 or 4), and its ground goes to one of the Pi's. Its signal wire can go straight to the pin. A large servo, or more than one, needs a supply of its own,
+with its ground joined to the Pi's.
+
+**Fast PWM that has to be exact, on a Pi 4.** Pin 12 can have the Pi's PWM hardware, up to 1 MHz. It costs you the headphone socket, which uses the same hardware, so it is only for this case. Type these lines in a terminal, one at a time:
+
+```
+sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
+```
+```
+echo "dtoverlay=pwm" | sudo tee -a /boot/firmware/config.txt
+```
+```
+sudo reboot
+```
+
+MMBasic then uses the hardware by itself for the first output of `PWM 1`. Pin 12 is for `PWM` and `SERVO` only from then on, and an I2S sound board cannot be used. Sound through the monitor, a USB adapter or Bluetooth
+is not affected. To undo it, take the line `dtoverlay=pwm` out of the file again (`sudo nano /boot/firmware/config.txt`), change `audio=off` back to `audio=on`, and restart.
+
+### Using the pins
+
+The commands are those in the chapter *Using the I/O Pins* of the [User Manual][manual]:
+
+| To | Type | On pins |
+|---|---|---|
+| read a switch or a button | `SETPIN 11, DIN, PULLUP`, then `PIN(11)` | any |
+| switch something on and off | `SETPIN 13, DOUT`, then `PIN(13) = 1` | any |
+| be told when an input changes | `SETPIN 11, INTL, mysub, PULLUP` | any |
+| count pulses | `SETPIN 13, CIN`, then `PIN(13)` | 7, 13, 15, 18, 24 |
+| measure a frequency, in Hz | `SETPIN 13, FIN`, then `PIN(13)` | the same |
+| measure a period, in milliseconds | `SETPIN 13, PIN`, then `PIN(13)` | 7, 13, 15, 24 |
+| dim a lamp, or set a motor's speed | `PWM 1, 1000, 25` (1000 Hz, on for 25 % of the time) | 12, 22, 29; `PWM 2`: 36, 31 |
+| turn a servo | `SERVO 1, 1.5` (a pulse of 1.5 ms) | the same as `PWM`: see [Servos and PWM](#servos-and-pwm) |
+| talk to an I2C device | `I2C OPEN 100, 100` | 3, 5; `I2C2`: 27, 28 |
+| talk to an SPI device | `SPI OPEN 1000000, 0, 8` | 19, 21, 23; `SPI2`: 38, 35, 40 |
+| use a serial device, such as a GPS | `OPEN "COM1:9600" AS #1` | 8 to its input, 10 to its output |
+| read a DS18B20 thermometer | `TEMPR(15)` | any |
+| read a DHT22, or a DHT11, for temperature and humidity | `HUMID 3, t, h` for a DHT22; `HUMID 3, t, h, 1` for a DHT11 | any |
+| light WS2812 lamps | `BITBANG WS2812` | any, on a Pi 5 only |
+
+Counting has a limit. On a Pi 4, up to about 50,000 pulses a second are counted with hardly one missed; above 100,000 some are always missed. A frequency is
+measured to within 2 % up to 150,000 Hz. Most sensors give far fewer.
+
+**A DS18B20, a DHT11 or a DHT22** takes its power from 3.3 V, and needs a resistor of 4.7 k between its data wire and 3.3 V. Modules on a small board usually have it. On pins 3 and 5
+the Pi has one of its own. One DS18B20 on a short wire works without it too, as MMBasic switches on the Pi's weak one, but use the resistor for more than one or for a longer wire.
+
+Linux can come between while these sensors send their answer. MMBasic works out what was sent from the parts that it did see, and with [real-time](#switching-the-pins-on) Linux keeps away: on a Pi 4 a DHT22
+then gave 41 right readings out of 42 with eight endless programs running beside it. `HUMID` gives 1000 for both values if a reading fails. The sensor needs a rest first, so try again after two seconds.
+
+**An HC-SR04 distance sensor** needs 5 V (pin 2 or 4): at 3.3 V it answers, but always with next to nothing. Its echo then has 5 V, so it goes to the Pi through a level converter, or through the two
+resistors described above, and then not to pin 3 or 5. The trigger can go straight to a pin or through the converter. `DISTANCE(trigger, echo)` gives centimetres, or a negative number if nothing came back:
+
+```
+PRINT DISTANCE(3, 5)
+```
+
+With a level converter on those pins, 800 readings of something 8 cm away all came within half a centimetre. Linux can still spoil one now and then, so take the middle one of five where it matters.
+
+**An infra-red receiver** for remote controls goes on pin 32, the only one that `IR` listens to, and takes its power from 3.3 V (pin 1 or 17). It understands Sony remotes and those with the NEC code,
+which most simple ones have. This shows the number of each button:
+
+```
+DIM INTEGER dev, button
+IR dev, button, Pressed
+DO
+  PAUSE 10
+LOOP
+
+SUB Pressed
+  PRINT "remote"; dev; "  button"; button
+END SUB
+```
+
+For example, connect a button between pins 11 and 9, and an LED with a resistor of 330 ohms between pins 13 and 14, its longer leg towards pin 13. The LED is on while the button is pressed:
+
+```
+SetPin 11, DIN, PULLUP
+SetPin 13, DOUT
+Do
+  Pin(13) = Not Pin(11)
+  Pause 10
+Loop
+```
+
+- A pin is left alone until a program sets it up. It becomes an input again when the program ends or MMBasic is closed.
+- If Linux itself uses a pin, `SETPIN` says so and does not take it away.
+- Counting works to about 100 kHz.
+- PWM is exact on a Pi 5. On a Pi 4 it is steady enough for a servo up to 500 Hz, and good for lamps and motors above that: see [Servos and PWM](#servos-and-pwm).
+
+### An example: the Enviro pHAT
+
+`enviro_phat.bas` in the folder `examples` shows live readings from Pimoroni's Enviro pHAT, a small board with four chips on I2C and two lamps on pin 7. It is written to
+be read: how to find a chip, set it up and read it, how to switch a pin, and how to draw without flicker.
+
+```
+RUN "A:/examples/enviro_phat.bas"
+```
+
+![The Enviro pHAT example](guide/enviro_phat.png)
+
+### An example: a 4-inch display with touch
+
+`lcd_4inch.bas` in the same folder is a small paint program for Waveshare's *4inch RPi LCD (A)*, an SPI display of 480 x 320 dots with a touch panel. It draws in MMBasic's window with the ordinary
+commands, and one SUB, `LcdShow`, copies any part of that picture to the display. Draw on the display with a pen; colours, pen sizes and CLEAR are in the bar below.
+
+```
+RUN "A:/examples/lcd_4inch.bas"
+```
+
+![The display example, on the monitor; the display shows its upper part](guide/lcd_4inch.png)
+
+The first time it shows three crosses to press with the pen. They tell it where the touch panel is, and it keeps that in the file `lcd_4inch.cal` beside the program. The key C asks for them again, Q ends it.
+
+It runs without any setting, but then a whole picture takes 9 seconds. Switch on [Linux's SPI](#spi-pins-19-21-and-23-and-pins-38-35-and-40) for a fast one. For a display of your own program, take over everything
+in the listing from "the touch chip" on.
+
 ## Commands that a CMM2 does not have
 
 They are recognised only where a program would otherwise stop with an error. A CMM2 program that has a SUB called `Quit`, or an array called
@@ -439,7 +731,7 @@ They are recognised only where a program would otherwise stop with an error. A C
 
 ## What is not there
 
-- **The CMM2's pins.** `SETPIN`, `PIN()`, `I2C`, `SPI`, `PWM`, `CAN`, `ADC`, `DAC`, the sensors and the rest stop a program with *Not available on Linux*. Programs
+- **The CMM2's pins, on a PC.** `SETPIN`, `PIN()`, `I2C`, `SPI`, `PWM`, `CAN`, `ADC`, `DAC`, the sensors and the rest stop a program with *Not available on Linux*. Programs
   that use them can still be written, edited and listed here.
 - **CSUBs that drive pins,** wait for a pin's interrupt or program the flash themselves have nothing to work with here.
 - **`BLUETOOTH`.** Pair a keyboard or a speaker in the desktop's own settings.
@@ -459,6 +751,8 @@ They are recognised only where a program would otherwise stop with an error. A C
 | an emulator asks for a ROM | `RUN "roms.bas"`, or see its chapter in the [App User Guide][apps] |
 | no sound | see which output is chosen in the desktop's sound settings, and how loud |
 | *this user may not use serial ports* | see [Serial ports](#serial-ports) |
+| *COM1 (pins 8 and 10) is not switched on in Linux* | see [COM1](#com1-the-serial-port-on-pins-8-and-10) |
+| *Pin 8: Linux has it for its serial port* | the serial port is on, so pins 8 and 10 are for `COM1` only: see [COM1](#com1-the-serial-port-on-pins-8-and-10) |
 | *Port 80 cannot be opened* | use one of 1024 or higher. See [The network](#the-network) |
 | the picture is wrong or black | start it with `~/mmbasic/mmbasic -software`, which does without the graphics card. Please report it |
 | a program does not stop with Ctrl+C | it has turned the key off. Ctrl+Alt+R resets MMBasic |
@@ -500,12 +794,18 @@ The licences of all that is in the program are in it too: `LIST "A:/licences.txt
 
 This is a release candidate. On a PC with Linux Mint 27 (Cinnamon, NVIDIA card):
 
-- 1,775 checks of the conformance suite of the CMM2 and the PicoMite were run, and all but two passed. Those two are of the neural networks, and expect a CMM2's
-  speed and memory. The checks that need pins were left out.
+- It passes the conformance suite of the CMM2 and the PicoMite, about 1,780 checks. Those that need pins were left out.
 - Every app was started.
 - The sound, the keyboard, the mouse and a PlayStation 3 gamepad were tried by hand.
 
 The same checks gave the same result on Ubuntu 26.04, in Windows' own Linux (WSL).
+
+On a Raspberry Pi 4 with Raspberry Pi OS (trixie) the same suite passed too. Every pin that MMBasic uses was
+tried there with wires from pin to pin: inputs and outputs, interrupts, counting, `PWM`, `SERVO`, `PULSE`, both SPI buses, and COM1 up to 921,600 baud. I2C was
+tried with the Enviro pHAT's four chips, and a switch, an LED, a DS18B20,
+a DHT11, a DHT22, a servo (on pin 12, with the PWM hardware; the signal without it was checked with an oscilloscope), an HC-SR04 distance sensor, an infra-red receiver, two GPS receivers (on pins 8 and 10, and on USB) and a 4-inch SPI display with its touch panel work there too. The sound, from the headphone socket and from the monitor, the keyboard and the mouse were tried by hand, and
+the servo also while a tune played from the monitor. The pins were also tried on a
+Pi 5, with nothing connected to them.
 
 These have not been tried yet: other kinds of Linux and other desktops, versions older than those two, serial devices on USB, USB sticks, and printing. If something
 does not work, say what you typed, what you got and which Linux you have. Starting with `-log notes.txt` makes a file that helps.

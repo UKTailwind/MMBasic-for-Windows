@@ -1074,9 +1074,11 @@ void cmd_pulse(void) {
     if(x == 0 && y == 0) return;                                    // silently ignore a zero pulse width
 
     if(x < 3) {                                                     // if this is under 3 milliseconds just do it now
+        WinExact(x ? 4 : 3);
         PinSetBit(pin, LATINV);                    // starting edge of the pulse
         uSec(x * 1000 + y);
         PinSetBit(pin, LATINV);                    // finishing edge
+        WinExact(0);
         return;
     }
 
@@ -1132,19 +1134,21 @@ void fun_pulsin(void) { //allowas timeouts up to 10 seconds
     if(argc == 7) t2 = getint(argv[6], 5, 10000000);
     iret = -1;                                                      // in anticipation of a timeout
     targ = T_INT;                                                   // (after the arguments, which may hold a function of another type: a timeout returns from below)
+    WinExact(4);
     writeusclock(0);
     if(polarity) {
-        while(PinRead(pin)) if(readusclock() > t1) return;
-        while(!PinRead(pin)) if(readusclock() > t1) return;
+        while(PinRead(pin)) if(readusclock() > t1) { WinExact(0); return; }
+        while(!PinRead(pin)) if(readusclock() > t1) { WinExact(0); return; }
         writeusclock(0);
-        while(PinRead(pin)) if(readusclock() > t2) return;
+        while(PinRead(pin)) if(readusclock() > t2) { WinExact(0); return; }
     } else {
-        while(!PinRead(pin)) if(readusclock() > t1) return;
-        while(PinRead(pin)) if(readusclock() > t1) return;
+        while(!PinRead(pin)) if(readusclock() > t1) { WinExact(0); return; }
+        while(PinRead(pin)) if(readusclock() > t1) { WinExact(0); return; }
         writeusclock(0);
-        while(!PinRead(pin)) if(readusclock() > t2) return;
+        while(!PinRead(pin)) if(readusclock() > t2) { WinExact(0); return; }
     }
     t1 = readusclock();
+    WinExact(0);
     iret = t1;
 }
 
@@ -1167,6 +1171,7 @@ void cmd_ir(void) {
         cmd = getint(argv[4], 0, 0b1111111);
         ExtCfg(pin, EXT_DIG_OUT, 0);
         cmd = (dev << 7) | cmd;
+        WinExact(1);
         IRSendSignal(pin, 186);
         for(i = 0; i < 12; i++) {
             uSec(600);
@@ -1176,6 +1181,7 @@ void cmd_ir(void) {
                 IRSendSignal(pin, 46);
             cmd >>= 1;
         }
+        WinExact(0);
     } else {
         getargs(&cmdline, 5, ",");
         if(IrState != IR_CLOSED) error("Already open");
@@ -1387,16 +1393,20 @@ void DHT22(char *p) {
     pin = GetPinArg(argv[0]);
     if(IsInvalidPin(pin)) error("Invalid pin");
     if(ExtCurrentConfig[pin] != EXT_NOT_CONFIG)  error("Pin is in use");
+    PinSetBit(pin, LATSET);
     ExtCfg(pin, EXT_OC_OUT, 0);
     if(argc==7){
     	scale=getint(argv[6],0,1);
     }
+    WinExact(1); WinExact(2);
     // pulse the pin low for 1mS
     PinSetBit(pin, LATCLR);
     uSec(1000+scale*18000);
+    WinExact(2);
     writeusclock(0);
     timeout = 400;
     PinSetBit(pin, CNPUSET);
+    if(WinPinsThere()) { if(WinDht(pin, &r)) goto have_bits; goto error_exit; }
     uSec(5);
     // wait for the DHT22 to pull the pin low and return it high then take it low again
     while(PinRead(pin)) if(readusclock() > timeout) goto error_exit;
@@ -1413,6 +1423,7 @@ void DHT22(char *p) {
         r |= (readusclock() > 50);
     }
 
+have_bits:
     // we have all 40 bits
     // first validate against the checksum
     if( ( ( ((r >> 8) & 0xff) + ((r >> 16) & 0xff) + ((r >> 24) & 0xff) + ((r >> 32) & 0xff) ) & 0xff) != (r & 0xff)) goto error_exit;                                           // returning temperature
@@ -1430,6 +1441,7 @@ error_exit:
     *temp = *humid = 1000.0;                                        // an obviously incorrect reading
 
 normal_exit:
+    WinExact(0);
     ExtCfg(pin, EXT_NOT_CONFIG, 0);
     PinSetBit(pin, LATCLR);
 }
@@ -1466,7 +1478,7 @@ static int BitstreamPin(int pin, int mode, int num, const char *odd) {
 	if(mode) {                                                      // open-collector: open-drain, pulled up, released
 		if(num & 1) error((char *)odd);
 		if(ExtCurrentConfig[pin] != EXT_OC_OUT) ExtCfg(pin, EXT_OC_OUT, 0);
-		PinSetBit(pin, CNPUSET);
+		WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, 1);
 		WinPins(PinDef[pin].sfr, PinDef[pin].bitnbr);
 	} else if(ExtCurrentConfig[pin] == EXT_NOT_CONFIG) ExtCfg(pin, EXT_DIG_OUT, 0);
 	return pin;
@@ -1477,11 +1489,11 @@ static void Bitstream2(int pin1, int mode1, unsigned short *d1, int n1, int pin2
 	int i1 = 0, i2 = 0, s1 = mode1, s2 = mode2, prev, do1, do2;   // (open-collector starts released: high, 1)
 	unsigned int r1 = n1 ? d1[0] : 0, r2 = n2 ? d2[0] : 0, wait;
 	prev = logic == 1 ? (s1 & s2) : logic == 2 ? (s1 | s2) : (s1 ^ s2);
-	__disable_irq();
+	__disable_irq(); WinExact(1);
 	MX_TIM17_Init(20);
 	__HAL_TIM_SET_AUTORELOAD(&htim17, 0xFFFF);
 	__HAL_TIM_SET_COUNTER(&htim17, 0);
-	__HAL_TIM_ENABLE(&htim17);
+	HAL_TIM_Base_Start(&htim17);
 	while(i1 < n1 || i2 < n2) {
 		do1 = i1 < n1 && (i2 >= n2 || r1 <= r2);
 		do2 = i2 < n2 && (i1 >= n1 || r2 <= r1);
@@ -1501,7 +1513,7 @@ static void Bitstream2(int pin1, int mode1, unsigned short *d1, int n1, int pin2
 		}
 	}
 	HAL_TIM_Base_Stop(&htim17);
-	__enable_irq();
+	WinExact(0); __enable_irq();
 }
 
 extern void serialtx(uint64_t gpmask, unsigned char *string, int baud);   // (Src/stepper_cmm2.c)
@@ -1521,7 +1533,9 @@ void SerialTX(char *tp) {
 	if(!(ExtCurrentConfig[pin] == EXT_DIG_OUT || ExtCurrentConfig[pin] == EXT_NOT_CONFIG)) error("Pin | is in use", pin);
 	if(ExtCurrentConfig[pin] == EXT_NOT_CONFIG) ExtCfg(pin, EXT_DIG_OUT, 0);
 	WinPins(PinDef[pin].sfr, PinDef[pin].bitnbr);                     // (idle, high, before the start bit)
+	WinExact(1);
 	serialtx(1ULL << PinGP(pin), (unsigned char *)s, baud);
+	WinExact(0);
 }
 
 /* DEVICE SERIALRX pin, baudrate, istring$, timeout, status [, nbr] [, terminators$]: serial data from the pin, 8N1,
@@ -1572,7 +1586,7 @@ void SerialRX(char *tp) {
 	DWT->LAR = 0xC5ACCE55;                                          // (the M7's DWT is locked until this is written)
 	DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 	buf[0] = 0;
-	__disable_irq();
+	__disable_irq(); WinExact(4);
 	RxCycLast = WinCycles();
 	RxCyc64 = 0;
 	for(;;) {
@@ -1595,7 +1609,7 @@ void SerialRX(char *tp) {
 		if(term) for(int i = 0; i < term[0]; i++) if(c == term[i + 1]) { istat = 3; goto done; }
 	}
 done:
-	__enable_irq();
+	WinExact(0); __enable_irq();
 	if(stype & T_INT) *(int64_t *)status = istat;
 	else *(MMFLOAT *)status = istat;
 }
@@ -1631,18 +1645,18 @@ void Bitstream(char *tp){
 		Bitstream2(pin, mode, data, num, pin, mode, NULL, 0, 1, 0);
 		return;
 	}
-	__disable_irq();
+	__disable_irq(); WinExact(1);
 	MX_TIM17_Init(20);
 	__HAL_TIM_SET_AUTORELOAD(&htim17, 0xFFFF);                      // (its 50000 never ended a time above that)
 	for(i=0;i<num;i++){
 		__HAL_TIM_SET_COUNTER(&htim17,0);
-	    if(i==0)__HAL_TIM_ENABLE(&htim17);
+	    if(i==0)HAL_TIM_Base_Start(&htim17);
 			WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);
 		now=data[i];
 		while(__HAL_TIM_GET_COUNTER(&htim17)<now){};
 	}
 	HAL_TIM_Base_Stop(&htim17);
-	__enable_irq();
+	WinExact(0); __enable_irq();
 }
 
 // SYNC n [,U|M|S] sets a period in microseconds, milliseconds or seconds; SYNC waits for the end of the current
@@ -1773,7 +1787,7 @@ void WS2812(char *q){
     	}
     	p-=(nbr*colours);
     	if(WinWs2812(pin, (uint8_t *)p, nbr*colours, T1H, T1L, T0H)) return;
-        __disable_irq();
+        __disable_irq(); WinExact(1);
         MX_TIM17_Init(1);
         HAL_TIM_Base_Start(&htim17);
     	for(i=0;i<nbr*colours;i++){
@@ -1791,7 +1805,7 @@ void WS2812(char *q){
     		p++;
     	}
         HAL_TIM_Base_Stop(&htim17);
-        __enable_irq();
+        WinExact(0); __enable_irq();
 }
 
 
@@ -1847,17 +1861,17 @@ void cmd_bitbang(void){
 				data[i]= *a1int++ ;
 			}
 		}
-        __disable_irq();
+        __disable_irq(); WinExact(1);
         MX_TIM17_Init(20);
     	for(i=0;i<num;i++){
      		__HAL_TIM_SET_COUNTER(&htim17,0);
-            if(i==0)__HAL_TIM_ENABLE(&htim17);
+            if(i==0)HAL_TIM_Base_Start(&htim17);
        		WinPinsNot(PinDef[pin].sfr, PinDef[pin].bitnbr);
      		now=data[i];
     		while(__HAL_TIM_GET_COUNTER(&htim17)<now){};
     	}
         HAL_TIM_Base_Stop(&htim17);
-        __enable_irq();
+        WinExact(0); __enable_irq();
 		return;
 	}
 }
@@ -1938,7 +1952,7 @@ void WS2812(char *q){
     		p+=3;
     	}
     	p-=(nbr*3);
-        __disable_irq();
+        __disable_irq(); WinExact(1);
         MX_TIM17_Init(1);
         HAL_TIM_Base_Start(&htim17);
     	for(i=0;i<nbr*3;i++){
@@ -1956,7 +1970,7 @@ void WS2812(char *q){
     		p++;
     	}
         HAL_TIM_Base_Stop(&htim17);
-        __enable_irq();
+        WinExact(0); __enable_irq();
 }
 */
 /****************************************************************************************************************************
@@ -1979,22 +1993,25 @@ void fun_distance(void) {
     ExtCfg(echo, EXT_DIG_IN, CNPUSET);                              // setup the echo input
     PinSetBit(trig, LATCLR);                                        // trigger output must start low
     ExtCfg(trig, EXT_DIG_OUT, 0);                                   // setup the trigger output
-    PinSetBit(trig, LATSET); uSec(20); PinSetBit(trig, LATCLR);     // pulse the trigger
+    WinExact(4);
+    PinSetBit(trig, LATSET); uSec(trig == echo ? 20 : 200); PinSetBit(trig, LATCLR);     // pulse the trigger
     uSec(50);
     ExtCfg(echo, EXT_DIG_IN, CNPUSET);                              // this is in case the sensor is a 3-pin type
     uSec(50);
     PauseTimer = 0;                                                 // this is our timeout
-    while(PinRead(echo)) if(PauseTimer > 50) { fret = -2; return; } // wait for the acknowledgement pulse start
-    while(!PinRead(echo)) if(PauseTimer > 100) { fret = -2; return;}// then its end
+    while(PinRead(echo)) if(PauseTimer > 50) { WinExact(0); fret = -2; return; } // wait for the acknowledgement pulse start
+    while(!PinRead(echo)) if(PauseTimer > 100) { WinExact(0); fret = -2; return; }// then its end
     PauseTimer = 0;
     WriteCoreTimer(0);
     while(PinRead(echo)) {                                          // now wait for the echo pulse
         if(PauseTimer > 38) {                                       // timeout is 38mS
+            WinExact(0);
             fret = -1;
             return;
         }
     }
     techo=ReadCoreTimer();
+    WinExact(0);
     // we have the echo, convert the time to centimeters
     fret = ((MMFLOAT)techo)/((MMFLOAT)ticks_per_microsecond * 58.0);  // 58 us per cm (11600 assumed 200 ticks a microsecond: at 480 MHz there are 240)
     targ = T_NBR;
@@ -2547,7 +2564,7 @@ void TM_EXTI_Handler_4(void) {
 
 void TM_EXTI_Handler_5(void){
     int ElapsedMicroSec;
-    static unsigned int LastIrBits;
+    static unsigned int LastIrBits, LastIrMs;                       // NEC: the last whole message, and when it or a repeat of it came
         ElapsedMicroSec = readusclock();
         switch(IrState) {
             case IR_WAIT_START:
@@ -2580,30 +2597,39 @@ void TM_EXTI_Handler_5(void){
                 IrState = SONY_WAIT_BIT_START;                       // go back and wait for the next data bit
                 break;
             case NEC_WAIT_FIRST_BIT_START:
-            	if(ElapsedMicroSec > 2000 && ElapsedMicroSec < 2500) {
+            	if(ElapsedMicroSec > 1900 && ElapsedMicroSec < 2500) {      // (2250 is sent, and a stretched mark shortens it)
+                    // not if the message that it repeats was not read: a remote repeats every 108 ms, so what is older is another
+                    // button's, or from before IR was opened
+                    if(!LastIrBits || (unsigned int)mSecTimer - LastIrMs > 150) { IrReset(); break; }
+                    LastIrMs = mSecTimer;
                     IrBits = LastIrBits;                            // key is held down so just repeat the last code
                     IrCount = 32;                                   // and signal that we are finished
-                    IrState = NEC_WAIT_BIT_END;
+                    writeusclock(0);                                // (or the next edge was refused and the repeat lost with it,
+                    IrState = NEC_WAIT_BIT_END;                     // unless the timer interrupt came before that edge)
                     break;
                 }
-                else if(ElapsedMicroSec > 4000 && ElapsedMicroSec < 5000)
+                else if(ElapsedMicroSec > 4000 && ElapsedMicroSec < 5000) {
+                    LastIrBits = 0;                                 // a new message: nothing to repeat until all of it is read
                     IrState = NEC_WAIT_BIT_END;                     // wait for the end of this data bit
-                else {
+                } else {
                     IrReset();                                      // the start bit was not valid
                     break;
                 }
                 writeusclock(0);                                           // reset the timer
                 break;
             case NEC_WAIT_BIT_START:
-                if(ElapsedMicroSec < 400 || ElapsedMicroSec > 1800) { IrReset(); break; }
+                if(ElapsedMicroSec < 250 || ElapsedMicroSec > 1900) { IrReset(); break; }
                 IrBits |= (ElapsedMicroSec > 840) << (31 - IrCount);// get the data bit
-                LastIrBits = IrBits;
                 IrCount++;                                          // and increment our count
+                if(IrCount == 32) {                                 // (only a whole one: half of a spoilt one was repeated)
+                    LastIrBits = IrBits;
+                    LastIrMs = mSecTimer;
+                }
                 writeusclock(0);                                           // reset the timer
                 IrState = NEC_WAIT_BIT_END;                         // wait for the end of this data bit
                 break;
             case NEC_WAIT_BIT_END:
-                if(ElapsedMicroSec < 400 || ElapsedMicroSec > 700) { IrReset(); break; }
+                if(ElapsedMicroSec < 300 || ElapsedMicroSec > 900) { IrReset(); break; }   // (560 is sent: receivers stretch it)
                 if(IrCount == 32) break;
                 writeusclock(0);                                           // reset the timer
                 IrState = NEC_WAIT_BIT_START;                       // go back and wait for the next data bit

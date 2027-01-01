@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""gps.py [COMn]: a real COM device, a GPS receiver (u-blox 7 on USB, COM25 if none is named): read as a file, with an interrupt, written to
-(a u-blox question that changes nothing), opened again and again, and as a GPS. Muted. About 25 s. The place it gives is not shown."""
+"""gps.py [COMn [file]]: a real COM device, a GPS receiver (u-blox 7 on USB, COM25 if none is named; on a Raspberry Pi COM1, pins 8 and 10): read as a file, with an interrupt, written to
+(a u-blox question that changes nothing), opened again and again, and as a GPS (not with "file"; it needs the sky). Muted. About 25 s. The place it gives is not shown."""
 import os, re, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
-from conport import Con
+from conport import Con; from job import EXENAME
 PORT = sys.argv[1] if len(sys.argv) > 1 else "COM25"; HOME = tempfile.mkdtemp(prefix="mmb4w-gps"); bad = 0
 FILE = r'''Option Explicit
 Option Default Integer
@@ -29,10 +29,9 @@ l$ = Chr$(&HB5) + Chr$(&H62) + Chr$(10) + Chr$(4) + Chr$(0) + Chr$(0) + Chr$(&H0
 Do While Loc(#1) : c$ = Input$(200, #1) : Loop
 Print #1, l$;
 t = Timer + 1500 : l$ = ""
-Do While Timer < t
-  c$ = Input$(60, #1)
-  If Instr(c$, Chr$(&HB5) + "b" + Chr$(10) + Chr$(4)) Then polled = 1
-  If Len(l$) + Len(c$) < 250 And polled Then l$ = l$ + c$
+Do While Timer < t And Not polled
+  l$ = Right$(l$, 100) + Input$(60, #1)                 ' (by a wire it comes a few characters at a time)
+  polled = Instr(l$, Chr$(&HB5) + "b" + Chr$(10) + Chr$(4)) > 0
 Loop
 Print "asked and answered"; polled
 Print
@@ -74,13 +73,13 @@ Close GPS
 Option TimeZone OFF
 Print "DONE"
 '''
-c = Con(port=2478, exe=os.path.join(HERE, "..", "MMBasic.exe"), home=HOME, args=["-mute"]); c.read(4)
+c = Con(port=2478, exe=os.path.join(HERE, "..", EXENAME), home=HOME, args=["-mute"]); c.read(4)
 def run(text, t, *want):
     global bad
     with open(os.path.join(HOME, "t.bas"), "w", newline="\r\n") as f: f.write(text.replace("COM25", PORT).replace("COMPORT(25)", "COMPORT(%s)" % PORT[3:]).replace("ComPort(25)", "ComPort(%s)" % PORT[3:]))
     c.send('RUN "t.bas"\r'); o = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", c.read(t)).replace("\r", ""); print(o.split("\n", 1)[-1].strip())
     for w in want:
         if not re.search(w, o): bad += 1; print("WRONG: no", w)
-run(FILE, 40, r"COMPORT\(\d+\) 1  COMPORT\(99\) 0", "opened twice: Already open", r"right (2[5-9]|[3-9]\d) wrong 0 .*GPRMC", "answered 1", "10 times", r"interrupts [1-9]", "DONE")
-run(GPS, 45, r"valid 1 ", r"latitude sensible 1 longitude sensible 1", "altitude sensible 1", "sun: altitude sensible 1 azimuth sensible 1", r"an hour on: GPS (\d\d:\d\d):\d\d  clock \1", "DONE")
+run(FILE, 40, r"COMPORT\(\d+\) 1  COMPORT\(99\) 0", "opened twice: Already open", r"right (2[5-9]|[3-9]\d) wrong 0 .*G[PN]RMC", "answered 1", "10 times", r"interrupts [1-9]", "DONE")
+if "file" not in sys.argv: run(GPS, 45, r"valid 1 ", r"latitude sensible 1 longitude sensible 1", "altitude sensible 1", "sun: altitude sensible 1 azimuth sensible 1", r"an hour on: GPS (\d\d:\d\d):\d\d  clock \1", "DONE")
 c.close(); print(bad, "wrong"); sys.exit(bad > 0)

@@ -108,9 +108,10 @@ void *tftp_open(const char *fname, const char *fmode, u8_t write)
         BYTE mode = write ? FA_WRITE | FA_CREATE_ALWAYS : FA_READ;
         if (!optionsuppressstatus)
         {
+            char shown[TFTP_MAX_FILENAME_LEN + 1];
             MMPrintString(write ? "TFTP request to create " : "TFTP request to read ");
             MMPrintString(strcmp(fmode, "octet") == 0 ? "binary file : " : "ascii file : ");
-            MMPrintString((char *)fname);
+            MMPrintString(PlainText(shown, fname, sizeof(shown) - 1));
             PRet();
         }
         // Select the drive again: InitSDCard() calls ErrorThrow(), which resets
@@ -165,7 +166,8 @@ int tftp_write(void *handle, struct pbuf *p)
     tftp_guard_t g;
     tftp_guard_enter(&g);
     FSerror = 0;
-    FilePutData(p->payload, fnbr, p->tot_len);
+    for (struct pbuf *q = p; q && !FSerror; q = q->next) // (a block put together from IP fragments is a chain)
+        FilePutData(q->payload, fnbr, q->len);
     int err = FSerror;
     tftp_guard_leave(&g);
     return err ? -1 : p->tot_len; // -1: the server sends an error and closes
@@ -178,8 +180,10 @@ void tftp_error(void *handle, int err, const char *msg, int size)
     ForceFileClose(fnbr);
     tftp_guard_leave(&g);
     TftpDone = 2;
+    /* The client's text: size bytes, which need not end with a zero, and nothing in it that moves a terminal's cursor */
+    char text[128];
     MMPrintString("TFTP Error: ");
-    MMPrintString((char *)msg);
+    MMPrintString(PlainText(text, msg, size < (int)sizeof(text) ? size : (int)sizeof(text) - 1));
     PRet();
 }
 int cmd_tftp_server_init(void)

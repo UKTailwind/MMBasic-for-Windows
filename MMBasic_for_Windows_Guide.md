@@ -453,8 +453,8 @@ The licences of all that is in the exe are in it too: `LIST "A:/licences.txt"`. 
 
 ## What has been tested
 
-This is a release candidate. It passes the conformance suite of the CMM2 and the PicoMite, but for the checks that need pins and two that expect a CMM2's
-speed and memory. The CMM2's own programs with recorded output, its editor scripts, and its network tests have been run on it, and every app has been started.
+This is a release candidate. It passes the conformance suite of the CMM2 and the PicoMite, but for the checks that need pins, which were left out.
+The CMM2's own programs with recorded output, its editor scripts, and its network tests have been run on it, and every app has been started.
 
 So far that was on one PC with Windows 11. These have not been tried yet: Windows 10, other PCs, and playing with Xbox and PlayStation pads. If something
 does not work, say what you typed, what you got and which Windows you have. Starting with `-log notes.txt` makes a file that helps.

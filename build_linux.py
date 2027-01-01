@@ -10,7 +10,7 @@ Objects go to a folder in ~/mmb4l-build, each source folder its own."""
 import concurrent.futures as cf, glob, hashlib, os, platform, re, subprocess, sys
 ROOT = os.path.dirname(os.path.abspath(__file__)); B = os.path.expanduser("~/mmb4l-build/" + hashlib.sha256(ROOT.encode()).hexdigest()[:10]); os.chdir(ROOT)
 sys.dont_write_bytecode = True
-T = "core/Middlewares/Third_Party/"; ARM = platform.machine() == "aarch64"
+T = "core/Middlewares/Third_Party/"; ARM = (os.environ.get("MMB_ARCH") or platform.machine()) == "aarch64"
 OPT = "-O0" if "-O0" in sys.argv else "-O2"
 ARCH = (["-march=armv8-a", "-mno-outline-atomics"] if ARM else ["-m64", "-march=x86-64-v2"]) + "-funsigned-char -fno-strict-aliasing -fwrapv -fcommon -fno-pie -fno-pic -g1 -ffp-contract=off -fno-stack-protector -fvisibility=hidden -fcf-protection=none -U_FORTIFY_SOURCE".split()
 if ARM: ARCH.remove("-fcf-protection=none")
@@ -103,7 +103,7 @@ def main():
     return link(objs)
 
 # MMBasic's own modules (SQL, speech, fonts, NN, GIT, printing), made by tools/apps.py --own for this processor
-OWNS = ["git", "nn", "printer", "sql", "ttf", "tts"]; OWN = ["lin/own-%s/%s.o" % (platform.machine(), n) for n in OWNS]
+OWNS = ["git", "nn", "printer", "sql", "ttf", "tts"]; OWN = ["lin/own-%s/%s.o" % ((os.environ.get("MMB_ARCH") or platform.machine()), n) for n in OWNS]
 def spellings():
     """the source names some headers with other capitals than they have ("fileIO.h"), which Windows does not mind: each such name a link in inc/"""
     fs = [os.path.join(d, f) for top in ("core", "win", "lin") for d, _, n in os.walk(top) for f in n if f.endswith((".c", ".h", ".cpp"))]

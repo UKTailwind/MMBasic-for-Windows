@@ -60,7 +60,7 @@ void WinPins(void *port, uint32_t bsrr);
 void WinPinsNot(void *port, uint32_t bits);     /* pins.c */
 uint32_t WinPinsIn(void *port, uint32_t bits);
 void WinPinPull(void *port, uint32_t bit, int pull);
-int WinPinsThere(void); void WinPinsGo(void);
+int WinPinsThere(void); void WinPinsGo(void); void WinExact(int on); int WinDht(int pin, long long *bits); void WinWire(int pin); void WinWireFree(int pin); void WinWireAt(int us);
 #define WIN_PIN_WORDS(X) X(cmd_pin) X(fun_pin) X(cmd_setpin) X(cmd_pulse) X(cmd_port) X(fun_port) X(cmd_ir) X(cmd_bitbang) X(cmd_humid) X(cmd_ws2812) X(cmd_bitstream) X(cmd_i2c) X(cmd_i2c_2) X(cmd_onewire) X(cmd_pwm) X(cmd_spi) X(fun_spi) X(cmd_spi_2) X(fun_spi2) X(fun_distance) X(fun_pulsin) X(fun_nunchuck) X(fun_classic) X(fun_ds18b20) X(cmd_ds18b20)
 #define X(f) void Pin_##f(void);
 WIN_PIN_WORDS(X)                                /* (the commands and functions themselves where there are pins, and WinNoHardware where not) */

@@ -143,13 +143,24 @@ void cmd_onewire(void) {
 // each number is zero if not being used for temperature measurement
 // or the timeout value if a temperature measurement is underway
 long long int *ds18b20Timers;
+static MMFLOAT WinTemp(int pin) {                                   // a Raspberry Pi's: all nine bytes, and again if the ninth does not agree
+    unsigned char b[9], crc; int i, k, any;
+    if(!ow_readBit(pin) && !ow_readBit(pin)) return 1000.0;         // the conversion is not over
+    for(k = 0; k < 10; k++) {
+        if(!ow_reset(pin)) continue;
+        ow_writeByte(pin, 0xcc); ow_writeByte(pin, 0xBE);
+        for(i = any = crc = 0; i < 9; i++) { any |= b[i] = ow_readByte(pin); crc ^= b[i]; for(int n = 0; n < 8; n++) crc = crc & 1 ? crc >> 1 ^ 0x8C : crc >> 1; }
+        if(any && crc == 0) return (MMFLOAT)((short)(((unsigned short)b[1] << 8) | b[0])) / 16.0;
+    }
+    return 1000.0;
+}
 
 void Init_ds18b20(int pin, int precision) {
     // set up initial pin status (open drain, output, high)
     ow_pinChk(pin);
-    ExtCfg(pin, EXT_NOT_CONFIG, 0);                                 // set pin to unconfigured
+    WinWireFree(pin);                                 // set pin to unconfigured
     PinSetBit(pin, LATSET);
-    PinSetBit(pin, ODCSET);
+    WinWire(pin);
 
     ow_reset(pin);
     ow_writeByte(pin, 0xcc);                                        // command skip the ROM
@@ -197,7 +208,8 @@ void fun_ds18b20(void) {
         ds18b20Timers[pin] = 0;
     }
 
-	if(!ow_readBit(pin)) {
+	if(WinPinsThere()) fret = WinTemp(pin);
+	else if(!ow_readBit(pin)) {
 		fret = 1000.0;
 	} else {
         ow_reset(pin);
@@ -233,9 +245,9 @@ void owReset(char *p) {
 	ow_pinChk(pin);
 
 // set up initial pin status (open drain, output, high)
-	ExtCfg(pin, EXT_NOT_CONFIG, 0);									// set pin to unconfigured
+	WinWireFree(pin);									// set pin to unconfigured
 	PinSetBit(pin, LATSET);
-	PinSetBit(pin, ODCSET);
+	WinWire(pin);
 	ow_reset(pin);
 	return;
 }
@@ -257,9 +269,9 @@ void owWrite(char *p) {
 	GetCommsTxData(argv, argc, 6, len, buf);                        // a list, a whole array or a string (MMBasic.c)
 
 // set up initial pin status (open drain, output, high)
-	ExtCfg(pin, EXT_NOT_CONFIG, 0);									// set pin to unconfigured
+	WinWireFree(pin);									// set pin to unconfigured
 	PinSetBit(pin, LATSET);
-	PinSetBit(pin, ODCSET);
+	WinWire(pin);
 
 	if (flag & 0x01) ow_reset(pin);
 	for (i = 0; i < len; i++) {
@@ -295,9 +307,9 @@ void owRead(char *p) {
 	GetCommsRxDest(argv, argc, 6, len, &dest);                      // a list, a whole array or a string (MMBasic.c)
 
 // set up initial pin status (open drain, output, high)
-	ExtCfg(pin, EXT_NOT_CONFIG, 0);									// set pin to unconfigured
+	WinWireFree(pin);									// set pin to unconfigured
 	PinSetBit(pin, LATSET);
-	PinSetBit(pin, ODCSET);
+	WinWire(pin);
 
 	if (flag & 0x01) ow_reset(pin);
 	for (i = 0; i < len; i++) {
@@ -356,9 +368,9 @@ void fun_owSearch(void) {
 	if (flag & 0x02) alarm = 1; else alarm = 0;
 
 	// set up initial pin status (open drain, output, high)
-	ExtCfg(pin, EXT_NOT_CONFIG, 0);									// set pin to unconfigured
+	WinWireFree(pin);									// set pin to unconfigured
 	PinSetBit(pin, LATSET);
-	PinSetBit(pin, ODCSET);
+	WinWire(pin);
 
 	if (flag & 0x01) {
 		mmOWvalue = ow_first(pin, 1, alarm);
@@ -448,27 +460,29 @@ void ow_pinChk(int pin) {
 // send one wire reset and detect presence response - returns 1 if found else 0
 int ow_reset(int pin) {
 	PinSetBit(pin, LATSET);
-	PinSetBit(pin, ODCSET);
+	WinWire(pin);
+	WinExact(1); WinExact(2);
 	PinSetBit(pin, LATCLR);											// drive pin low
 	uSec(481);														// wait 481uSec
-	PinSetBit(pin, TRISSET);										// set as input
+	if(!WinPinsThere()) PinSetBit(pin, TRISSET);										// set as input
 	PinSetBit(pin, LATSET);											// release the bus
 	uSec(70);														// wait 70uSec
 	mmOWvalue = PinRead(pin) ^ 0x01;                                // read pin and invert response
-	PinSetBit(pin, ODCSET);											// set as output
+	WinWire(pin);											// set as output
 	uSec(411);														// wait 411uSec
+	WinExact(0);
 	return mmOWvalue;
 }
 
 
 void ow_writeByte(int pin, int data) {
 	int loop;
-    __disable_irq();
+    __disable_irq(); WinExact(1); WinExact(2);
 	for (loop = 0; loop < 8; loop++) {
 		ow_writeBit(pin, data & 0x01);
 		data >>= 1;
 	}
-    __enable_irq();
+    WinExact(0); __enable_irq();
 
 	return;
 }
@@ -476,12 +490,12 @@ void ow_writeByte(int pin, int data) {
 
 int ow_readByte(int pin) {
 	int loop, result = 0;
-    __disable_irq();
+    __disable_irq(); WinExact(1); WinExact(2);
 	for (loop = 0; loop < 8; loop++) {
 		result >>= 1;
 		if (ow_readBit(pin)) result |= 0x80;
 	}
-    __enable_irq();
+    WinExact(0); __enable_irq();
 
 	return result;
 }
@@ -542,12 +556,12 @@ void ow_writeBit(int pin, int bit) {
 int ow_readBit(int pin) {
 	int result;
 	if(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)
-		PinSetBit(pin, ODCSET);
-		PinSetBit(pin, LATCLR);                                     // (low for 5 to 8 us, and read within the 15 that a sensor promises)
+		WinWire(pin);
+		WinWireAt(0); PinSetBit(pin, LATCLR);                       // (read within the 15 us that a sensor promises, but not at once: the line rises slowly)
 		PinSetBit(pin, LATSET);
-		uSec(1);
+		WinWireAt(11);
 		result = PinRead(pin);
-		uSec(55);
+		WinWireAt(70);
 		return result;
 	}
 

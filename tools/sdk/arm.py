@@ -5,7 +5,7 @@ It is given each file after the C preprocessor:
     Windows' own (win/hw.c): it does what the last writes ask of the chip, and brings the register up to date before the program looks at it;
   - ARM instructions in asm statements become C. One that it does not know stops the build, with its text.
 arm.py file.i shows what it makes of a file.   MIT License, as cmm2img.h."""
-import bisect, platform, re, sys
+import bisect, os, platform, re, sys
 # the chip's registers: APB1, APB2, AHB1; AHB2; the display, the DMA2D and the rest of AXI; AHB4 and APB4 (GPIO, RCC); the processor's own
 HW = ((0x40000000, 0x40040000), (0x48020000, 0x48023000), (0x50000000, 0x53010000), (0x58000000, 0x58027000), (0x5C000000, 0x5C010000), (0xE0000000, 0xE0100000))
 ishw = lambda v: any(a <= v < b for a, b in HW)
@@ -185,7 +185,7 @@ class Body:
         raise Unknown(l)
     def code(s): return ("unsigned %s; " % ", ".join("arm_%s = 0" % x for x in sorted(s.regs)) if s.regs else "") + " ".join(s.out)
 X86 = re.compile(r"\b(?:xor|not|or|sar|shl|shr|test|lea|sbb|adc[lq]|cpuid|rdtsc|pause|lock|cmpxchg|movd|bswap|mov[lq]|mul[lq]|add[lq]|xgetbv|bs[rf][lq]?|cld|stosd?|fnstcw|fldcw|ldmxcsr|stmxcsr)\b|%%")
-A64 = re.compile(r"\b[xw](?:[0-9]|[12][0-9]|30|zr)\b|%[xw](?:\d|\[)|\bv\d+\.\d*[bhsd]\b|\b(?:mrs|msr)\s+\S*_EL0\b", re.I) if platform.machine() == "aarch64" else None      # a 64-bit ARM's own, for the Raspberry Pi: no CMM2 has such registers
+A64 = re.compile(r"\b[xw](?:[0-9]|[12][0-9]|30|zr)\b|%[xw](?:\d|\[)|\bv\d+\.\d*[bhsd]\b|\b(?:mrs|msr)\s+\S*_EL0\b", re.I) if (os.environ.get("MMB_ARCH") or platform.machine()) == "aarch64" else None      # a 64-bit ARM's own, for the Raspberry Pi: no CMM2 has such registers
 def statement(t):
     """an asm statement's text in its brackets: C, or None to leave it as it is"""
     p = split(t.replace("::", ": :"), ":"); code = text(p[0]); code = re.sub(r"/\*.*?\*/|(?:@|//)[^\n]*", "", code)

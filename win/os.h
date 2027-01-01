@@ -154,6 +154,7 @@ void OsPinPut(int gpio, int level);
 int OsPinGet(int gpio);
 int OsPinLevel(int gpio, uint32_t *changes);    /* as last seen to change */
 int OsPinEdge(OsEdge *e);
+void OsExact(int on);                          /* a part whose times are in microseconds: 1 it comes, 2 it begins, 0 it is over */
 const char *OsPwmCan(int gpio, uint64_t period);                /* in nanoseconds */
 void OsPwm(int gpio, uint64_t period, uint64_t high);
 const char *OsPulses(int gpio, const uint8_t *p, int n, int a, int b, int c);

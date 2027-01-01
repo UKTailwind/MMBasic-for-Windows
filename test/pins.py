@@ -8,7 +8,9 @@ import os, re, subprocess, sys, tempfile, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "tools")); sys.dont_write_bytecode = True
 from conport import Con; from job import EXENAME
 GPIO = {3: 2, 5: 3, 7: 4, 8: 14, 10: 15, 11: 17, 12: 18, 13: 27, 15: 22, 16: 23, 18: 24, 19: 10, 21: 9, 22: 25, 23: 11, 24: 8, 26: 7, 27: 0, 28: 1, 29: 5, 31: 6, 32: 12, 33: 13, 35: 19, 36: 16, 37: 26, 38: 20, 40: 21}
-ON = ([3, 5] if os.path.exists("/dev/i2c-1") else []) + ([19, 21, 23, 24, 26] if os.path.exists("/dev/spidev0.0") else []) + ([8, 10] if os.path.exists("/dev/ttyAMA0") else [])        # what Linux has for its own I2C, SPI and serial port
+PI5 = "Pi 5" in open("/proc/device-tree/model").read()
+SER = "/dev/ttyAMA0" if PI5 else os.path.realpath("/dev/serial0")     # the connector's serial port: on a Pi 4 the small one, ttyS0, unless Bluetooth is off
+ON = ([3, 5] if os.path.exists("/dev/i2c-1") else []) + ([19, 21, 23, 24, 26] if os.path.exists("/dev/spidev0.0") else []) + ([8, 10] if os.path.exists(SER) else [])        # what Linux has for its own I2C, SPI and serial port
 UP = (3, 5, 27, 28)                              # (these have resistors of their own to 3.3 V, or an EEPROM's)
 a = sys.argv[1:]; OUT = "-out" in a; a = [x for x in a if x != "-out"]; bad = 0
 HOME = tempfile.mkdtemp(prefix="mmb4w-pins"); LOG = os.path.join(HOME, "..", "mmbasic.log")
@@ -146,13 +148,14 @@ if OUT and part("linux"):
     import fcntl, termios
     for p in ON:
         if p not in (24, 26): check("pin %d is Linux's" % p, basic("On Error Skip\nSetPin %d, DIN\nPrint MM.ErrMsg$" % p), "Pin %d: Linux has it for .*" % p)
-    if 8 in ON:
-        LOOP = "import fcntl, os, struct, termios\nd = os.open('/dev/ttyAMA0', os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)\nfor k in (termios.TIOCMBIC, termios.TIOCMBIS): fcntl.ioctl(d, k, struct.pack('I', 0x8000))"
+    if 8 in ON and "ttyAMA" not in SER: print("    (%s cannot join its two lines inside the chip: COM1 needs a wire from pin 8 to 10)" % SER)
+    elif 8 in ON:
+        LOOP = "import fcntl, os, struct, termios\nd = os.open('" + SER + "', os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)\nfor k in (termios.TIOCMBIC, termios.TIOCMBIS): fcntl.ioctl(d, k, struct.pack('I', 0x8000))"
         def line(): time.sleep(.4); subprocess.run(["sudo", "-n", sys.executable, "-c", LOOP], check=True)       # its sending joined to its receiving inside the chip, while MMBasic has it (sudo: no one else may open it then)
         for b in (9600, 115200, 921600):
             check("COM1 at %d, sent and received" % b, basic("Dim integer i, n, e\nOpen \"COM1:%d, 4096\" As #1\nPause 900\nFor i = 0 To 255 : Print #1, Chr$(i); : Next\nPause 400\nn = Loc(#1)\nFor i = 0 To 255 : If Asc(Input$(1, #1)) <> i Then Inc e\nNext\nPrint n; e\nClose #1" % b, during=line), " *256 +0")
         check("COM1's interrupt", basic("Dim integer n\nOpen \"COM1:115200, 256, hit, 10\" As #1\nPause 900\nPrint #1, String$(10, 65);\nPause 100\nPrint n\nEnd\nSub hit\n Inc n, Len(Input$(99, #1))\nEnd Sub", during=line), " *10")
-        d = os.open("/dev/ttyAMA0", os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK); fcntl.ioctl(d, termios.TIOCMBIC, struct.pack("I", 0x8000)); os.close(d)
+        d = os.open(SER, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK); fcntl.ioctl(d, termios.TIOCMBIC, struct.pack("I", 0x8000)); os.close(d)
     if 19 in ON:
         def spimode(m): d = os.open("/dev/spidev0.0", os.O_RDWR); fcntl.ioctl(d, 0x40046b05, struct.pack("I", m)); os.close(d)
         for b, v in ((8, "A5"), (16, "A53C"), (24, "123456"), (32, "DEADBEEF")): check("SPI, %d bits sent and received" % b, basic("SPI Open 10000000, 0, %d\nPause 700\nPrint Hex$(SPI(&h%s))\nSPI Close" % (b, v), during=lambda: (time.sleep(.4), spimode(0x20))), v)

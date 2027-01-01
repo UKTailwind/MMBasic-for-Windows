@@ -13,7 +13,7 @@ if os.name == "nt": sys.exit(subprocess.run(["wsl.exe", "-d", "Ubuntu", "--cd", 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from app_patches import PATCHES, TREE, PLACE, NEEDS, MAKE, OWN
 CMM2 = os.environ.get("CMM2") or os.path.join(os.path.dirname(ROOT), "CMM2V1.5"); KEEP = not os.path.isdir(CMM2 + "/Src")    # (a copy of this folder on its own: with the apps as they were last fetched)
-HOME = os.path.expanduser("~/mmb4l-build" if LINUX else "~/mmb4w-build"); REPO = HOME + "/repo"; ARCH = platform.machine()
+HOME = os.path.expanduser("~/mmb4l-build" if LINUX else "~/mmb4w-build"); REPO = HOME + "/repo"; ARCH = (os.environ.get("MMB_ARCH") or platform.machine())
 if LINUX: os.environ["MMB4L"] = "1"
 def link(a, b):
     os.makedirs(os.path.dirname(b), exist_ok=True)

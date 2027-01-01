@@ -2,6 +2,7 @@
 #include "os.h"
 volatile int OsPinNews;
 int OsPins(void) { return 0; }
+void OsExact(int on) { (void)on; }
 const char *OsPinSet(int g, int mode, int pull, int level, int edges) { (void)g; (void)mode; (void)pull; (void)level; (void)edges; return 0; }
 void OsPinPut(int g, int level) { (void)g; (void)level; }
 int OsPinGet(int g) { (void)g; return 0; }

@@ -9,7 +9,7 @@ code { font: 9.3pt Consolas, monospace; background: #f1f3f6; padding: 0 2pt } pr
 table { border-collapse: collapse; width: 100%; margin: 7pt 0 11pt } td, th { border: 1px solid #c9d2dc; padding: 3.5pt 6pt; vertical-align: top; text-align: left } th { background: #e8eef5 } thead tr:not(:has(th:not(:empty))) { display: none }
 tr { break-inside: avoid } img { display: block; width: 62%; margin: 10pt auto; border: 1px solid #888; break-inside: avoid }"""
 h = markdown.markdown(open(N + ".md", encoding="utf-8").read(), extensions=["tables", "fenced_code", "toc"])
-t = os.path.join(R, "guide", "~print.html"); open(t, "w", encoding="utf-8").write("<!DOCTYPE html><html lang=en><meta charset=utf-8><title>MMBasic for %s</title><base href='file:///%s/'><style>%s</style>%s" % (W, R, CSS, h.replace('href="#', 'href="file:///%s/guide/~print.html#' % R)))
+t = os.path.join(R, "~print.html"); open(t, "w", encoding="utf-8").write("<!DOCTYPE html><html lang=en><meta charset=utf-8><title>MMBasic for %s</title><style>%s</style>%s" % (W, CSS, h))      # (beside the .md, for its pictures; with a <base> the links inside lead to this file, not to a page)
 E = next(p for p in (os.environ.get(v, "") + "/Microsoft/Edge/Application/msedge.exe" for v in ("ProgramFiles(x86)", "ProgramFiles")) if os.path.exists(p))
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     subprocess.run([E, "--headless=new", "--disable-gpu", "--user-data-dir=" + d, "--no-pdf-header-footer", "--print-to-pdf=" + N + ".pdf", "file:///" + t.replace("\\", "/")], check=True, timeout=60, capture_output=True)

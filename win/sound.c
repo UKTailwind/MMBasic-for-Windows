@@ -6,7 +6,7 @@
 #include "HdmiAudio.h"
 #include <string.h>
 #define HALF 128
-#define AHEAD 900                               /* frames kept queued for the device's thread */
+int SoundAhead = 900;                           /* frames kept queued for the device's thread (lin/os_snd.c: more where the device takes more at once) */
 #define HA_BUF ((uint32_t *)0x30047000)         /* (HdmiAudio.c's) */
 extern void TIM4_IRQHandler(void), DMA1_Stream0_IRQHandler(void), DMA1_Stream1_IRQHandler(void);
 static int half, idle = 1000, streamN; static uint32_t acc;
@@ -36,12 +36,22 @@ static void Half(void) {
     OsSoundPut(HA_BUF + (half ? HALF : 0), HALF);
     half = !half;
 }
+/* Evenly: a half (2.9 ms of sound) every 2 ms until enough is queued, however much the device took at once. Made all at once, a MOD file's two
+   buffers (512 frames each) would both be played before the program could refill one: one is heard again. Faster only when the queue runs low. */
 void SoundTick(void) {
-    int it;
+    static uint64_t last; static int owed;      /* (microseconds) */
+    static const uint32_t none[HALF];
+    int it, q;
     if(!HdmiRate) return;
-    if(WinTimerOn(TIM4, &it)) idle = 0;
-    else if(++idle > 200) return;               /* (silence sent for a while, then nothing) */
-    for(int n = 0; n < 4 && OsSoundQueued() < AHEAD; n++) Half();
+    if(WinTimerOn(TIM4, &it)) {
+        if(idle > 200) while(OsSoundQueued() < SoundAhead) OsSoundPut(none, HALF);      /* from nothing: no gap after its first frames */
+        idle = 0;
+    } else if(++idle > 200) return;             /* (silence sent for a while, then nothing) */
+    uint64_t now = OsMicros(), d = now - last;
+    last = now; q = OsSoundQueued();
+    owed += d < 4000 ? (int)d : 4000;
+    if(owed > (q < 2 * HALF ? 4000 : 2000)) owed = q < 2 * HALF ? 4000 : 2000;
+    for(int need; q < SoundAhead && owed >= (need = q < 2 * HALF ? 1000 : 2000); q += HALF) { Half(); owed -= need; }
 }
 void SoundReset(void) { half = streamN = 0; acc = 0; idle = 1000; }
 

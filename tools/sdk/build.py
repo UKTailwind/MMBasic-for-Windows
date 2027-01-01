@@ -9,7 +9,7 @@ Run on Windows it runs itself in WSL, where the compiler is (gcc-mingw-w64-x86-6
 What the CMM2's options say of its memory (--base, --g2, --vram, --axi, --itcm, --xip, --fixed) is taken and left."""
 import argparse, concurrent.futures as cf, hashlib, os, platform, re, shutil, subprocess, sys, zlib
 SDK = os.path.dirname(os.path.abspath(__file__)); P = "x86_64-w64-mingw32-"
-LINUX = os.name != "nt" and (bool(os.environ.get("MMB4L")) or not shutil.which(P + "gcc")); ARM64 = platform.machine() == "aarch64"
+LINUX = os.name != "nt" and (bool(os.environ.get("MMB4L")) or not shutil.which(P + "gcc")); ARM64 = (os.environ.get("MMB_ARCH") or platform.machine()) == "aarch64"
 if LINUX: P = ""
 def wsl(a):
     m = re.match(r"^(-I|--cflag=-include|--cflag=-I|--sources=)?([A-Za-z]):[\\/](.*)$", a, re.S)

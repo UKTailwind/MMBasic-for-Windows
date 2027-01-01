@@ -83,4 +83,5 @@ if __name__ == "__main__":
     for p, f, ns in ps:
         p.wait(); f.seek(0); t = f.read().decode("utf-8", "replace"); bad |= p.returncode
         print(t if "-v" in a else "\n".join(l for l in t.splitlines() if re.search(r"\b(ok|FAIL|TIMEOUT|HUNG|STOPPED|ENDED|fault|calls|error|Error|KERNEL|skip|not run|fixed)\b", l)))
+        if " modules, " not in t: bad = 1; print("A PART OF THE SUITE DID NOT RUN (%s): %s" % (" ".join(ns), " | ".join(t.strip().splitlines()[-1:])))
     print("%.0f s" % (time.time() - t0)); sys.exit(1 if bad else 0)

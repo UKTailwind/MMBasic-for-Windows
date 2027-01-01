@@ -59,6 +59,12 @@ void OsSoundOpen(void) {
     if(n && *n) Wav = fopen(n, "wbe");
     if(Wav) { static const char z[44] = {0}; fwrite(z, 1, 44, Wav); }
     if(OsOptionText("mute")) return;
+#ifdef __aarch64__
+    setenv("PULSE_LATENCY_MSEC", "47", 0);      /* a Pi's headphone socket pulses when PipeWire sends it pieces of 128 or 256 frames (what SDL's 512 come to): this makes them 512 */
+#endif
+    extern int SoundAhead; const char *ms = getenv("PULSE_LATENCY_MSEC");   /* PipeWire takes a quarter of this at a time, often two together */
+    int f = ms ? atoi(ms) * 441 / 20 + 256 : 0;
+    if(f > SoundAhead) SoundAhead = f < (int)RINGN / 2 ? f : (int)RINGN / 2;
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME, "MMBasic"); SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_NAME, "MMBasic"); SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     OsThread(Thread, NULL);
 }

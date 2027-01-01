@@ -6,7 +6,9 @@ PATCHES = {
             "frank-nes/src/core_quicknes/data_reader.cpp": [both("const char * Data_Reader::read_avail( void* p, long* n )\n{\n\tint i = STATIC_CAST(int, *n);\n\tconst char * err = read_avail( p, &i );\n\t*n = i;\n\treturn err;\n}")]},
     "scummvm": {"frank-quest/src/common/func.h": [both("GENERATE_TRIVIAL_HASH_FUNCTOR(long);"), both("GENERATE_TRIVIAL_HASH_FUNCTOR(unsigned long);")]},
     # its processor in C, which it has too, not its ARM code: the two tables that hold pointers are then twice as long
-    "bbc": {"make.py": [("sub", "'THUMB_CPU_USE_ASM=1', 'CPU_ASM_INLINE_BREAKOUT', 'PI_ASM32=1']", "'THUMB_CPU_USE_ASM=0']"),
+    # (a wait for the display's next frame: delay_us rests the PC's processor there, win/app_wait.h)
+    "amiga": {"amiga_cmm2.c": [("sub", "while (flip_to >= 0 && !quit) { }", "while (flip_to >= 0 && !quit) cmm2->delay_us(100);", 2)]},
+    "bbc": {"bbc_cmm2.c": [("sub", "if(g_frank_limit_speed) while(flip_to >= 0) { }", "if(g_frank_limit_speed) while(flip_to >= 0) cmm2->delay_us(100);"), ("sub", "if(g_frank_limit_speed) while(ready) { }", "if(g_frank_limit_speed) while(ready) cmm2->delay_us(100);"), ("sub", "if(npages == 2) while(flip_to >= 0) { }", "if(npages == 2) while(flip_to >= 0) cmm2->delay_us(100);")], "make.py": [("sub", "'THUMB_CPU_USE_ASM=1', 'CPU_ASM_INLINE_BREAKOUT', 'PI_ASM32=1']", "'THUMB_CPU_USE_ASM=0']"),
                         ("sub", "sources() + [pixels_o(), cpu_asm_o(gen_dir)]", "sources()"),
                         ("sub", "['--cflag=-w'", "['--cflag=-includeassert.h', '--cflag=-w'")],
             "frank-micro/src/bem/pico/video/display.c": [("sub", "#if PICO_ON_DEVICE || PI_ASM32", "#if (PICO_ON_DEVICE && !CMM2_WINDOWS) || PI_ASM32", 2)]},

@@ -588,7 +588,7 @@ void command_print(char *cmd) {
 	// A file or COM port has its own column (FileCharPos), so neither it nor the console moves the other's
 	char *outbuf = GetTempMemory(STRINGSIZE);
 	int filecol = (fnbr >= 1 && fnbr <= MAXOPENFILES);
-	int tabs = !filecol ? ConsoleTabs() : fnbr == LptFnbr ? Option.Tab : 8;   // where a tab goes to: in a file it is a tab, and
+	int tabs = !filecol ? ConsoleTabs() : fnbr == LptFnbr ? TabStop() : 8;   // where a tab goes to: in a file it is a tab, and
 																			// whatever shows that decides
 	struct s_printat at = {0}, outer = PrintAt;                     // an @()'s place and mode; and a PRINT's that this one is
 	PrintAt.set = false;                                            // in an argument of (or an error's leftover)
@@ -626,6 +626,13 @@ void command_print(char *cmd) {
 				t = T_NOTYPE;
 				MMCharPos = charpos;                                // (TAB() sees the column the line has reached)
 				p = evaluate(p, &f, &i64, &s, &t, true);			// get the value and type of the argument
+				if(!filecol && ConsoleTabs() != tabs) {             // a FUNCTION in it has changed the font: the commas go out
+					int n = used;                                   // with this one, so the columns are counted again
+					tabs = ConsoleTabs();
+					charpos = conpos < 1 ? 1 : conpos;
+					used = 0;
+					PRINT_ADD(outbuf, n);
+				}
 				if(PrintAt.set) {
 					at = PrintAt;
 					PrintAt.set = false;

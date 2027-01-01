@@ -5,6 +5,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,9 @@
 #include <linux/spi/spidev.h>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include "os.h"
 #include "lin.h"
@@ -117,7 +122,7 @@ static const char *SetLine(int g, int mode, int pull, int level, int edges) {   
         if(ioctl(Chip, GPIO_V2_GET_LINE_IOCTL, &r) || r.fd < 0) {
             struct gpio_v2_line_info i; int e = errno;
             memset(&i, 0, sizeof(i)); i.offset = g;
-            if(e != EBUSY || ioctl(Chip, GPIO_V2_GET_LINEINFO_IOCTL, &i)) return strerror(e);
+            if((e != EBUSY && e != EINVAL) || ioctl(Chip, GPIO_V2_GET_LINEINFO_IOCTL, &i) || !(i.flags & GPIO_V2_LINE_FLAG_USED)) return strerror(e);       /* (EINVAL: a driver has the pin) */
             if((g == 8 || g == 7) && !strncmp(i.consumer, "spi0 CS", 7)) {
                 if(mode != OSPIN_OUT) return only;
                 if((CsFd[8 - g] = open(g == 8 ? "/dev/spidev0.0" : "/dev/spidev0.1", O_RDWR | O_CLOEXEC)) >= 0) { CsLow[8 - g] = 0; Select(8 - g, level); return NULL; }
@@ -144,6 +149,37 @@ const char *OsPinSet(int g, int mode, int pull, int level, int edges) {
 }
 void OsPinPut(int g, int level) { if(CS(g)) { Select(8 - g, level); return; } struct gpio_v2_line_values v = {level != 0, 1}; ioctl(Fd[g], GPIO_V2_LINE_SET_VALUES_IOCTL, &v); }
 int OsPinGet(int g) { if(CS(g)) return !CsLow[8 - g]; struct gpio_v2_line_values v = {0, 1}; ioctl(Fd[g], GPIO_V2_LINE_GET_VALUES_IOCTL, &v); return v.bits & 1; }
+/* how long a turn this thread asks of Linux (6.12 and later), in ns: a long one is not cut short, and who asks for a short one gets it sooner. 0: the usual 3 ms */
+static void Turn(uint64_t ns) {
+    struct { uint32_t size, policy; uint64_t flags; int32_t nice; uint32_t prio; uint64_t runtime, deadline, period; } a = {sizeof(a), 0, 0, getpriority(PRIO_PROCESS, syscall(SYS_gettid)), 0, ns, 0, 0};
+    syscall(SYS_sched_setattr, 0, &a, 0);
+}
+/* real-time for this thread: nothing but Linux itself stops it then. Only where the user may: a line in /etc/security/limits.d (the guide) */
+static int Real(int prio) {
+    struct sched_param a = {prio};
+    return syscall(SYS_sched_setscheduler, 0, prio ? SCHED_FIFO : SCHED_OTHER, &a) == 0;
+}
+/* A part whose times are in microseconds (a DHT, one-wire): 1 it comes, 2 it begins now, 0 it is over, -1 it is over whatever began (an error);
+   3 it is now (nothing waits first: a PULSE), 4 it is now and may last (PULSIN): MMBasic's tick goes on. Real-time, if this user may; if
+   not, as with most: no tick's signal, a processor that has none of the Pi's interrupts (the first has them all), and a turn of 20 ms
+   that is a new one at 2, as the last was given back. The clock first goes to its highest (100 ms, and it stays for 5 s): each change of it
+   stops the processor for up to 0.1 ms. */
+void OsExact(int on) {
+    static cpu_set_t was; static sigset_t sig; static int depth, cur = -1, top, real; static uint64_t seen;
+    char b[16]; cpu_set_t c; sigset_t m; int n;
+    if(on == 2) { if(depth == 1 && !real) sched_yield(); return; }
+    if(on < 0) { if(!depth) return; depth = 1; on = 0; }
+    if(on ? depth++ : --depth) return;
+    if(!on) { if(real) Real(0); real = 0; Turn(0); sched_setaffinity(0, sizeof(was), &was); pthread_sigmask(SIG_SETMASK, &sig, NULL); return; }
+    if(on == 1) {
+        if(cur < 0 && Text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq", b, sizeof(b))) { top = atoi(b); cur = open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", O_RDONLY | O_CLOEXEC); }
+        if(cur >= 0 && OsMicros() - seen > 1000000) for(uint64_t end = OsMicros() + 250000; (n = pread(cur, b, sizeof(b) - 1, 0)) > 0 && (b[n] = 0, atoi(b) < top) && OsMicros() < end; ) for(uint64_t t = OsMicros() + 500; OsMicros() < t; ) {}
+        seen = OsMicros();
+    }
+    sigemptyset(&m); if(on != 4) sigaddset(&m, SIGUSR1); pthread_sigmask(SIG_BLOCK, &m, &sig);
+    sched_getaffinity(0, sizeof(was), &was); c = was; CPU_CLR(0, &c); if(CPU_COUNT(&c)) sched_setaffinity(0, sizeof(c), &c);
+    if(!(real = CPU_COUNT(&was) > 1 && Real(10))) Turn(20000000);
+}
 int OsPinLevel(int g, uint32_t *n) { *n = Count[g]; ORDER(); return Lvl[g]; }
 
 /* what Linux has seen change, taken by a thread and given to the interpreter's, as an interrupt */
@@ -185,7 +221,7 @@ int OsPinEdge(OsEdge *e) {
 }
 
 /* ---- PWM ---- */
-static struct { volatile uint64_t per, high; uint64_t isper, ishigh, next; int8_t sm; uint8_t soft, level; } P[N];         /* what is wanted of a line, in ns, and what it does */
+static struct { volatile uint64_t per, high; uint64_t isper, ishigh, next, rise; int8_t sm; uint8_t soft, level; } P[N];         /* what is wanted of a line, in ns, and what it does */
 static volatile uint32_t Wanted, Done; static int PwmThread;
 static uint64_t Now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000ull + t.tv_nsec; }
 #ifdef PIO
@@ -234,9 +270,87 @@ static void Cycle(int g) {
 }
 static void Finish(int g) { Force(g, 2); Run(P[g].sm, 0); Empty(P[g].sm); OsPinSet(g, OSPIN_IN, RESTS(g), 0, 0); Force(g, 0); OsPinSet(g, OSPIN_FREE, 0, 0, 0); Unclaim(P[g].sm); P[g].sm = -1; }
 #endif
+/* Linux's own pulses, in two ways, for a line that it was given in config.txt:
+   dtoverlay=pwm: the Pi's PWM hardware, GPIO18 only of ours: exact, whatever the computer does. Its clock is the headphone socket's too, which changes
+   it without Linux knowing (a servo would go against its stop): so never with that socket on, and the clock is measured at the first start.
+   dtoverlay=pwm-gpio,gpio=N: the kernel's timer, any line: within 5 us at rest, 35 us with MMBasic drawing, and seldom 1 ms late with a busy disk. */
+static struct { int8_t chip, looked, hard; uint64_t per; double clock; } K[N];     /* the line's chip + 1; clock: how much slower it runs than Linux thinks */
+static int KPut(int g, const char *what, uint64_t v) {
+    char p[80], b[24]; int f, n = snprintf(b, sizeof(b), "%llu", (unsigned long long)v), r;
+    snprintf(p, sizeof(p), "/sys/class/pwm/pwmchip%d/%s", K[g].chip - 1, what);
+    if((f = open(p, O_WRONLY | O_CLOEXEC)) < 0) return 0;
+    r = write(f, b, n) == n; close(f);
+    return r;
+}
+static volatile uint32_t *Regs(void) {          /* the lines' registers, to read */
+    static volatile uint32_t *m; static int looked; int f;
+    if(!looked) { looked = 1; if((f = open("/dev/gpiomem", O_RDONLY | O_SYNC | O_CLOEXEC)) >= 0) { void *a = mmap(NULL, 4096, PROT_READ, MAP_SHARED, f, 0); if(a != MAP_FAILED) m = a; close(f); } }
+    return m;
+}
+static int Clock(int g) {                       /* the hardware's true speed, by a hundred pulses of 10 us, which no servo follows; 0: there are none */
+    volatile uint32_t *m = Regs(); double s[9], x; uint64_t t, from = 0, end = Now() + 60000000; int n = 0, k = 0, was = 1, l;
+    while(k < 9 && (t = Now()) < end) {
+        l = m[13] >> g & 1;
+        if(l && !was) { if(!from) from = t; else if(++n == 10) { s[k++] = (double)(t - from) / 1e6; from = t; n = 0; } }     /* ten of 100 us */
+        was = l;
+    }
+    if(k < 9) return 0;
+    for(int i = 0; i < 9; i++) for(int j = i + 1; j < 9; j++) if(s[j] < s[i]) { x = s[i]; s[i] = s[j]; s[j] = x; }
+    K[g].clock = s[4] > .99 && s[4] < 1.01 ? 1 : s[4];          /* (the middle one: this thread may have been held up in some) */
+    return 1;
+}
+static int Kernel(int g) {                      /* has it one? */
+    char p[80]; unsigned char b[16]; int f, n;
+    if(K[g].looked) return K[g].chip;
+    K[g].looked = 1;
+    for(int c = 0; c < 32 && !K[g].chip; c++) {
+        snprintf(p, sizeof(p), "/sys/class/pwm/pwmchip%d/device/of_node/compatible", c);
+        if((f = open(p, O_RDONLY | O_CLOEXEC)) < 0) continue;
+        n = read(f, b, 8); close(f);
+        if(g == 18 && n == 8 && !memcmp(b, "brcm,bcm", 8)) {     /* (the first of a Pi 4's two, and the line must be switched to it: alternative 5) */
+            char l[200]; volatile uint32_t *m = Regs();
+            snprintf(p, sizeof(p), "/sys/class/pwm/pwmchip%d", c);
+            if((n = readlink(p, l, sizeof(l) - 1)) > 0 && (l[n] = 0, strstr(l, "20c000.pwm")) && m && (m[1] >> 24 & 7) == 2) { K[g].chip = c + 1; K[g].hard = 1; }
+            continue;
+        }
+        if(n != 8 || memcmp(b, "pwm-gpio", 8)) continue;
+        snprintf(p, sizeof(p), "/sys/class/pwm/pwmchip%d/device/of_node/gpios", c);
+        if((f = open(p, O_RDONLY | O_CLOEXEC)) < 0) continue;
+        n = read(f, b, 12); close(f);
+        if(n == 12 && b[7] == g) K[g].chip = c + 1;     /* (the controller, the line, its flags: four bytes each) */
+    }
+    return K[g].chip;
+}
+static int KRun1(int g, uint64_t per, uint64_t high) {
+    if(!per) { KPut(g, "pwm0/enable", 0); KPut(g, "unexport", 0); K[g].per = 0; return 1; }
+    if(!K[g].per) {
+        KPut(g, "export", 0);
+        for(int i = 0; i < 200 && !KPut(g, "pwm0/duty_cycle", 0); i++) OsSleepMs(10);       /* (Linux gives us the files a moment later) */
+        if(K[g].hard && !K[g].clock) {           /* (once: nothing else changes it while the headphone socket is off) */
+            KPut(g, "pwm0/period", 100000); KPut(g, "pwm0/duty_cycle", 10000); KPut(g, "pwm0/enable", 1);
+            int ok = Clock(g);
+            KPut(g, "pwm0/enable", 0); KPut(g, "pwm0/duty_cycle", 0);
+            if(!ok) { KPut(g, "unexport", 0); return 0; }
+        }
+    }
+    if(K[g].hard) { per = per / K[g].clock + .5; high = high / K[g].clock + .5; }
+    if(!K[g].per && !KPut(g, "pwm0/period", per)) { KPut(g, "unexport", 0); return 0; }
+    if(per < K[g].per) { KPut(g, "pwm0/duty_cycle", high); KPut(g, "pwm0/period", per); } else { if(per != K[g].per) KPut(g, "pwm0/period", per); KPut(g, "pwm0/duty_cycle", high); }
+    if(!K[g].per && !KPut(g, "pwm0/enable", 1)) return 0;
+    K[g].per = per;
+    return 1;
+}
+static int KRun(int g, uint64_t per, uint64_t high) {           /* per 0: off. Linux times the pulses on the processor that starts them: the last one, as the first has all the other devices' interrupts */
+    cpu_set_t was, one; int n = sysconf(_SC_NPROCESSORS_ONLN), set = n > 1 && !sched_getaffinity(0, sizeof(was), &was), r;
+    if(set) { CPU_ZERO(&one); CPU_SET(n - 1, &one); set = !sched_setaffinity(0, sizeof(one), &one); }
+    r = KRun1(g, per, high);
+    if(set) sched_setaffinity(0, sizeof(was), &was);
+    return r;
+}
 static void Apply(int g) {
     uint64_t per = P[g].per, high = P[g].high;
     if(per == P[g].isper && high == P[g].ishigh) return;
+    if(K[g].per || (per && Pi != 5 && !P[g].soft && Kernel(g))) { if(KRun(g, per, high)) { P[g].isper = per; P[g].ishigh = high; return; } K[g].chip = 0; }
 #ifdef PIO
     pthread_mutex_lock(&PioLock);
     if(!per && P[g].sm >= 0 && !P[g].soft) Finish(g);
@@ -255,11 +369,24 @@ static void Apply(int g) {
     }
     P[g].isper = per; P[g].ishigh = high;
 }
+/* One of these lines up or down. On a Pi 3 or 4 by the chip's own register, which Linux gives to the group gpio: of 10,000 pulses in real-time the worst
+   was then 0.8 us too long, and 16 when Linux was asked each time. The line is ours all the same: Linux gave it in OsPinSet */
+static volatile uint32_t *Reg;
+static void Quick(int g, int v) { if(Reg && Fd[g] >= 0) Reg[v ? 7 : 10] = 1u << g; else OsPinPut(g, v); }
 static void *Pulses(void *x) {
-    (void)x; setpriority_self(-15);
+    int real = 0, set = 0, m; cpu_set_t was, but;
+    if(Pi && Pi < 5 && (m = open("/dev/gpiomem", O_RDWR | O_SYNC | O_CLOEXEC)) >= 0) { void *r = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, m, 0); if(r != MAP_FAILED) Reg = r; close(m); }
+    (void)x; setpriority_self(-15); prctl(PR_SET_TIMERSLACK, 1000); Turn(200000);      /* (with four busy processors too, 300 of 300 pulses right, and none 5 us late; kept off the first processor, or with long turns, it is worse) */
     for(;;) {
-        uint32_t seen = Wanted; int any = 0;
-        for(int g = 0; g < N; g++) { Apply(g); any |= P[g].soft; }
+        uint32_t seen = Wanted; int any = 0, fast = 0;
+        for(int g = 0; g < N; g++) { Apply(g); any |= P[g].soft; fast |= P[g].soft && P[g].isper < 2000000; }
+        if(real != (any && !fast)) { 
+            if(real) Real(0);
+            if(set) sched_setaffinity(0, sizeof(was), &was);
+            set = 0; real = any && !fast && Real(15);
+            if(!real) Turn(200000);
+            else if(!sched_getaffinity(0, sizeof(was), &was)) { but = was; CPU_CLR(0, &but); set = CPU_COUNT(&but) && !sched_setaffinity(0, sizeof(but), &but); }      /* (not the first processor: the Pi's interrupts are there, and made one pulse in a hundred 50 to 150 us too long) */
+        }      /* (a fast one waits by the clock all the time, and would leave others nothing) */
         OsWake(&Done);
         if(!any) { OsWaitFor(&Wanted, seen, -1); continue; }
         while(Wanted == seen) {                 /* the lines without a machine: a sleep until just before the next change, and the rest by the clock */
@@ -267,10 +394,16 @@ static void *Pulses(void *x) {
             for(int g = 0; g < N; g++) if(P[g].soft && (f < 0 || P[g].next < P[f].next)) f = g;
             t = P[f].next;
             if(t > now + 3000000) { OsWaitFor(&Wanted, seen, (int)((t - now) / 1000000) - 2); continue; }
-            if(t > now + 120000) { struct timespec s = {0, (long)(t - now - 80000)}; nanosleep(&s, NULL); }
+            int early = P[f].level && P[f].isper >= 2000000 ? 500000 : 150000;       /* (at rest Linux may wake it 150 us late: a servo's pulse must end in time) */
+            if(t > now + early + 50000) { struct timespec s = {0, (long)(t - now - early)}; nanosleep(&s, NULL); }
             while(Now() < t) RELAX();
-            if(P[f].ishigh == 0 || P[f].ishigh >= P[f].isper) { if(P[f].level != (P[f].ishigh != 0)) OsPinPut(f, P[f].level = P[f].ishigh != 0); P[f].next = t + P[f].isper; continue; }
-            P[f].level = !P[f].level; OsPinPut(f, P[f].level);
+            if(P[f].ishigh == 0 || P[f].ishigh >= P[f].isper) { if(P[f].level != (P[f].ishigh != 0)) Quick(f, P[f].level = P[f].ishigh != 0); P[f].next = t + P[f].isper; continue; }
+            P[f].level = !P[f].level; now = Now(); Quick(f, P[f].level);
+            if(P[f].isper >= 2000000) {         /* slow, as a servo's: how long it is high matters, not when. One that begins late ends late too */
+                if(P[f].level) { P[f].rise = t; P[f].next = now + P[f].ishigh; }
+                else if((P[f].next = P[f].rise + P[f].isper) < now) P[f].next = now + P[f].isper - P[f].ishigh;
+                continue;
+            }
             P[f].next = t + (P[f].level ? P[f].ishigh : P[f].isper - P[f].ishigh);
             if(P[f].next + 20 * P[f].isper < Now()) P[f].next = Now();       /* (the computer was busy: not all of it again) */
         }
@@ -281,6 +414,11 @@ const char *OsPwmCan(int g, uint64_t per) {
     const char *o = Others(g);
     if(o) return o;
     if(Chip < 0) return "this user may not use the pins: see the group gpio in the guide";
+    if(Kernel(g) && K[g].hard) return !access("/proc/asound/Headphones", F_OK) ? "the headphone socket has to be off for it: see the guide" : per < 1000 ? "the hardware can do up to 1 MHz" : NULL;
+    if(Fd[g] < 0 && !P[g].isper && !Kernel(g)) {                /* (the pulses are made later, by a thread, which cannot say it) */
+        struct gpio_v2_line_info l; static char m[80]; memset(&l, 0, sizeof(l)); l.offset = g;
+        if(!ioctl(Chip, GPIO_V2_GET_LINEINFO_IOCTL, &l) && l.flags & GPIO_V2_LINE_FLAG_USED) { snprintf(m, sizeof(m), "Linux has the pin in use (%.31s)", *l.consumer ? l.consumer : "by another program"); return m; }
+    }
 #ifdef PIO
     if(Pio()) { int n = 0; for(int i = 0; i < N; i++) n += P[i].per != 0 && i != g; if(n < 4) return per < 45 ? "that is too fast" : NULL; }
 #endif

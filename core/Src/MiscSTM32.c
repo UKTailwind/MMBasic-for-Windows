@@ -277,9 +277,9 @@ void __attribute__((section(".bank2"), noinline)) printoptions(void){   // (bank
     if(!Option.colourmode) PO2Str("COLOURCODE", "OFF",1);
     if(Option.colourmode==-1) PO2Str("COLOURCODE", "REVERSE",1);
     if(Option.Listcase != CONFIG_TITLE) PO2Str("CASE", CaseList[(int)Option.Listcase],1);
-    if(Option.Tab != 2){
+    if(TabStop() != 2){
     	char buff[20]={0};
-    	sprintf(buff,"OPTION TAB %d\r\n",Option.Tab);
+    	sprintf(buff,"OPTION TAB %d\r\n",TabStop());
     	MMPrintString(buff);
     }
     if(Option.sleep){
@@ -350,7 +350,7 @@ void __attribute__((section(".bank2"), noinline)) printoptions(void){   // (bank
     if(Option.editfont == 7) PO2Str("EDIT FONT","SMALL",1);
     if(Option.editfont == 4) PO2Str("EDIT FONT","MEDIUM",1);
     if(Option.editfont == 2) PO2Str("EDIT FONT","LARGE",1);
-    if(Option.Compile == RB_ON || Option.Compile == RB_SHADOW) PO2Str("COMPILE", Option.Compile == RB_ON ? "ON" : "SHADOW", 1);
+    if(0) PO2Str("COMPILE", Option.Compile == RB_ON ? "ON" : "SHADOW", 1);
     if(Option.PrintScreenFormat == 1) PO2Str("PRINTSCREEN FORMAT", "BMP", 1);
     if(G3Hardware && Option.Dvi == 1) PO2Str("DVI", "ON", 1);
     if(Option.SDspeed==1)PO2Str("SD TIMING","FAST",1);
@@ -1670,6 +1670,7 @@ void MIPS16 __attribute__((section(".bank2"))) OtherOptions(void) {
         else if(checkstring(tp, "OFF")) m = RB_OFF;
         else if(checkstring(tp, "SHADOW")) m = RB_SHADOW;
         else error("Syntax");
+        return;                                                     // (ignored: there is no compiler here)
         if(G1Hardware && m != RB_OFF && RBStreamSize == 0) {       // a G1 takes the area from its heap, whose start moves
             if(CurrentLinePtr) error("Invalid in a program");      // with it: a restart makes it (Memory.h). OFF keeps it
             Option.Compile = m;                                     // until the next restart, so turning the option off and

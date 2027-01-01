@@ -7,6 +7,7 @@
 #include "Hardware_Includes.h"
 #include "os.h"
 #include "hw.h"
+#include "dht.h"
 extern void error(char *msg, ...);
 extern int64_t ExtInp(int pin);
 extern void HAL_GPIO_EXTI_Callback(uint16_t bits);
@@ -27,6 +28,7 @@ static uint16_t Held[PORTS], Out[PORTS];        /* the bits of each port that ha
 #define MODE_FALL 0x200000u
 
 int WinPinsThere(void) { return Pi; }
+void WinExact(int on) { if(Pi) OsExact(on); }
 struct s_PinDef *WinPinDef(const struct s_PinDef *def) {        /* the connector's pins: on a Pi they end at 40, and none is analogue */
     static struct s_PinDef t[NBRPINS + 1];
     Is = OsPins(); Pi = 0;
@@ -42,7 +44,7 @@ struct s_PinDef *WinPinDef(const struct s_PinDef *def) {        /* the connector
     return t;
 }
 void WinPinsGo(void) { Pi = Is; }               /* (not before initExtIO: the start sets up every device of the CMM2's, used or not) */
-static void Trouble(int gpio, const char *why) { if(!WinInISR) error("Pin %: $", PinOf[gpio], why); }
+static void Trouble(int gpio, const char *why) { if(Pi) OsExact(-1); if(!WinInISR) error("Pin %: $", PinOf[gpio], why); }
 
 /* the lines. What is not one of ours is only the registers, as on a computer without them */
 static void Set(int g, GPIO_TypeDef *p, uint16_t bit, int mode, int pull, int edges) {
@@ -86,6 +88,24 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *p, uint16_t pin, GPIO_PinState s) { WinPins
 void WinPinPull(void *port, uint32_t bit, int pull) {           /* an open line's (0 none, 1 up, 2 down) */
     int l = Pi ? Line[PORT(port)][__builtin_ctz(bit)] : -1;
     if(l >= 0 && G[l].port && G[l].mode == OSPIN_DRAIN) Set(l, port, bit, OSPIN_DRAIN, pull == 1 ? OSPIN_UP : pull == 2 ? OSPIN_DOWN : OSPIN_FLOAT, 0);
+}
+/* one-wire: the line open, with the Pi's own pull-up besides the resistor (one sensor on a short wire does with that alone). So that it
+   does not fall between two commands it is kept, and when it is new it is high for a while before a reset: a sensor takes a low line for one */
+static int Wired(int pin) { int l = Pi ? Line[PORT(PinDef[pin].sfr)][__builtin_ctz(PinDef[pin].bitnbr)] : -1; return l >= 0 && G[l].port && G[l].mode == OSPIN_DRAIN && G[l].pull == OSPIN_UP; }
+void WinWire(int pin) {
+    if(Wired(pin)) return;
+    PinSetBit(pin, ODCSET); if(!Pi) return;
+    WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, 1); uSec(1000);
+}
+void WinWireFree(int pin) { if(!Wired(pin) || ExtCurrentConfig[pin] != EXT_NOT_CONFIG) ExtCfg(pin, EXT_NOT_CONFIG, 0); }
+void WinWireAt(int us) { static uint64_t t; if(us) while(OsMicros() < t + us) {} else t = OsMicros(); }      /* 0: from now; else until then */
+int WinDht(int pin, long long *bits) {          /* a DHT's answer, from when the pin was let go; 0: none, or not to be made out */
+    static Dht d; uint64_t from = OsMicros(), r; int g = GpioOf[pin], x = 0, y, over = 0;
+    DhtBegin(&d);
+    while(!over && x < 12000) { int l = OsPinGet(g); y = OsMicros() - from; over = DhtLook(&d, x, l, y); x = y; }
+    if(!DhtRead(&d, &r)) return 0;
+    *bits = r;
+    return 1;
 }
 
 /* ---- PWM: what the two timers' registers ask for, looked at each millisecond ---- */

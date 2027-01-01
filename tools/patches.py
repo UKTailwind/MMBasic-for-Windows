@@ -210,7 +210,10 @@ PATCHES = {
         ("sub", "        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc", "        WinPasteTo = 0;\n        if(VideoMode!=changemode)setmode(changemode,DEFCOLOUR,0,0);\n        if(gui_font!=changefont)SetFont(changefont);\n        ShowCursor(false);\n        if(prevc"),
         ("sub", "while(GetuSec() < t) CheckAbort();", "while(GetuSec() < t) { CheckAbort(); if(GetuSec() + 1500 < t) WinRelax(); }"),
     ],
-    "Src/MiscSTM32.c": [("sub", "void cmd_device(void){\n\tchar *tp;\n", "void cmd_device(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !checkstring(cmdline, \"GAMEPAD\") && !WinPinsThere()) WinNoHardware();\n"),
+    # OPTION COMPILE is taken and ignored (Peter, 1 January 2027): the compiler's stream holds 32-bit addresses. One saved as on, by RC1 or RC2, is off too
+    "Src/MiscSTM32.c": [("sub", "    if(Option.Compile == RB_ON || Option.Compile == RB_SHADOW) PO2Str(\"COMPILE\"", "    if(0) PO2Str(\"COMPILE\""),
+        ("sub", "        if(G1Hardware && m != RB_OFF && RBStreamSize == 0) {", "        return;                                                     // (ignored: there is no compiler here)\n        if(G1Hardware && m != RB_OFF && RBStreamSize == 0) {"),
+        ("sub", "void cmd_device(void){\n\tchar *tp;\n", "void cmd_device(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !checkstring(cmdline, \"GAMEPAD\") && !WinPinsThere()) WinNoHardware();\n"),
         ("sub", "void cmd_Controller(void){\n\tchar *tp;\n", "void cmd_Controller(void){\n\tchar *tp;\n\tif(!checkstring(cmdline, \"MOUSE\") && !WinPinsThere()) WinNoHardware();\n"),
         ("sub", "    mode = getint(argv[0], 1, MAX_MODES);\n", "    mode = WinModeAsked(argv[0], argc > 1 && *argv[2] ? argv[2] : NULL, MAX_MODES);\n"),
         ("sub", "            Option.mode=19;\n            Option.editfont=1;\n        } else error(\"Invalid mode\");", "            Option.mode=19;\n            Option.editfont=1;\n        } else if(checkstring(tp, \"21\")) {\n            Option.mode=21;\n            Option.editfont=3;\n        } else if(checkstring(tp, \"22\")) {\n            Option.mode=22;\n            Option.editfont=7;\n        } else error(\"Invalid mode\");"),
@@ -244,9 +247,14 @@ PATCHES = {
     ],
     "Src/External.c": [("sub", "CountInterrupt=(char *)option;", "CountInterrupt=(char *)(uint32_t)option;"), 
         # an output's level can be read back
-        ("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0),("sub", "uint32_t c = DWT->CYCCNT;", "uint32_t c = WinCycles();"), ("sub", "RxCycLast = DWT->CYCCNT;", "RxCycLast = WinCycles();")],
+        ("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0),("sub", "uint32_t c = DWT->CYCCNT;", "uint32_t c = WinCycles();"), ("sub", "RxCycLast = DWT->CYCCNT;", "RxCycLast = WinCycles();"),
+        # BITSTREAM sets its timer going by a macro that writes the register, which win/hal.c does not see: it waited for ever
+        ("re", r"__HAL_TIM_ENABLE\(&htim17\);", "HAL_TIM_Base_Start(&htim17);", 0),
+        # open-collector: CNPUSET makes the pin an input, so that nothing came out of it (the CMM2's own, 1 January 2027: take this out when it is corrected there)
+        ("sub", "\t\tPinSetBit(pin, CNPUSET);\n", "\t\tWinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, 1);\n")],
     "Src/stepper_cmm2.c": [("sub", "DWT->CYCCNT", "WinCycles()", 2)],
-    "Src/main.c": [("sub", "void CheckAbort(void) {\n", "void CheckAbort(void) {\n\tWinCSubCheck();\n"), ("sub", "SDMemory=GetMemory(512*1024);", "SDMemory=GetMemory(PROG_FLASH_SIZE);"), ("sub", "mymemset(SDMemory,0xFF,512*1024);", "mymemset(SDMemory,0xFF,PROG_FLASH_SIZE);"), ("sub", "(toupper(*p) == 'A' || toupper(*p) == 'B' || toupper(*p) == 'C')", "isalpha(*p)"), 
+    "Src/main.c": [("sub", "  RBMode = (Option.Compile <= RB_SHADOW && RB_STREAM_SIZE) ? Option.Compile : RB_OFF;", "  RBMode = RB_OFF; /* (there is no compiler here) */"),
+        ("sub", "void CheckAbort(void) {\n", "void CheckAbort(void) {\n\tWinCSubCheck();\n"), ("sub", "SDMemory=GetMemory(512*1024);", "SDMemory=GetMemory(PROG_FLASH_SIZE);"), ("sub", "mymemset(SDMemory,0xFF,512*1024);", "mymemset(SDMemory,0xFF,PROG_FLASH_SIZE);"), ("sub", "(toupper(*p) == 'A' || toupper(*p) == 'B' || toupper(*p) == 'C')", "isalpha(*p)"), 
         ("re", r"^int OPTSIZE main\(void\)", "int FirmwareMain(void)"),
         ("sub", "      OSK_OnPromptIdle(); ", "      WinAtPrompt();\n      OSK_OnPromptIdle(); "),
         # the marks a firmware's first start leaves in its own flash: in the flash kept in a file, not in the program
@@ -345,6 +353,32 @@ void BtService(void) {}
 # the pins: win/pins.c (a Raspberry Pi's connector, with Linux)
 for f, l in {
     'Src/External.c': [
+        # a 5 V distance sensor is behind a level converter, and 20 us do not get through one (40 do)
+        ('sub', 'PinSetBit(trig, LATSET); uSec(20); PinSetBit(trig, LATCLR); ', 'PinSetBit(trig, LATSET); uSec(trig == echo ? 20 : 200); PinSetBit(trig, LATCLR); '),
+        # a DHT's answer: in a quiet moment. That can take 0.1 s to come, and the line stays high until then: a DHT22 that is held low for more
+        # than some 20 ms does not answer
+        ('sub', '    ExtCfg(pin, EXT_OC_OUT, 0);\n    if(argc==7){\n', '    PinSetBit(pin, LATSET);\n    ExtCfg(pin, EXT_OC_OUT, 0);\n    if(argc==7){\n'),
+        ('sub', '    // pulse the pin low for 1mS\n', '    WinExact(1); WinExact(2);\n    // pulse the pin low for 1mS\n'),
+        ('sub', '    uSec(1000+scale*18000);\n', '    uSec(1000+scale*18000);\n    WinExact(2);\n'),
+        ('sub', '    uSec(5);\n    // wait for the DHT22 to pull', '    if(WinPinsThere()) { if(WinDht(pin, &r)) goto have_bits; goto error_exit; }\n    uSec(5);\n    // wait for the DHT22 to pull'),
+        ('sub', '    // we have all 40 bits\n', 'have_bits:\n    // we have all 40 bits\n'),
+        ('re', r'(normal_exit:\n)(    ExtCfg\(pin, EXT_NOT_CONFIG, 0\);\n    PinSetBit\(pin, LATCLR\);\n\})', r'\1    WinExact(0);\n\2'),
+        # the other commands whose times are in microseconds: real-time where the user may (WinExact: 3 at once, 4 at once and it may last)
+        ('sub', '        PinSetBit(pin, LATINV);                    // starting edge of the pulse\n        uSec(x * 1000 + y);\n        PinSetBit(pin, LATINV);                    // finishing edge\n', '        WinExact(x ? 4 : 3);\n        PinSetBit(pin, LATINV);                    // starting edge of the pulse\n        uSec(x * 1000 + y);\n        PinSetBit(pin, LATINV);                    // finishing edge\n        WinExact(0);\n'),
+        ('sub', '    writeusclock(0);\n    if(polarity) {\n', '    WinExact(4);\n    writeusclock(0);\n    if(polarity) {\n'),
+        ('re', r'if\(readusclock\(\) > (t[12])\) return;', r'if(readusclock() > \1) { WinExact(0); return; }', 0),
+        ('sub', '    t1 = readusclock();\n    iret = t1;\n', '    t1 = readusclock();\n    WinExact(0);\n    iret = t1;\n'),
+        ('sub', '    PinSetBit(trig, LATSET); uSec(trig', '    WinExact(4);\n    PinSetBit(trig, LATSET); uSec(trig'),
+        ('re', r'\{ fret = -2; return; ?\}', '{ WinExact(0); fret = -2; return; }', 2),
+        ('sub', '            fret = -1;\n            return;\n', '            WinExact(0);\n            fret = -1;\n            return;\n'),
+        ('sub', '    techo=ReadCoreTimer();\n', '    techo=ReadCoreTimer();\n    WinExact(0);\n'),
+        ('re', r'__disable_irq\(\);(\n\s*MX_TIM17_Init\()', r'__disable_irq(); WinExact(1);\1', 0),
+        ('re', r'(HAL_TIM_Base_Stop\(&htim17\);\n\s*)__enable_irq\(\);', r'\1WinExact(0); __enable_irq();', 0),
+        ('sub', '        IRSendSignal(pin, 186);\n', '        WinExact(1);\n        IRSendSignal(pin, 186);\n'),
+        ('sub', '            cmd >>= 1;\n        }\n    } else {\n', '            cmd >>= 1;\n        }\n        WinExact(0);\n    } else {\n'),
+        ('sub', '\tserialtx(1ULL << PinGP(pin), (unsigned char *)s, baud);\n', '\tWinExact(1);\n\tserialtx(1ULL << PinGP(pin), (unsigned char *)s, baud);\n\tWinExact(0);\n'),
+        ('sub', '\t__disable_irq();\n\tRxCycLast = WinCycles();\n', '\t__disable_irq(); WinExact(4);\n\tRxCycLast = WinCycles();\n'),
+        ('sub', 'done:\n\t__enable_irq();\n', 'done:\n\tWinExact(0); __enable_irq();\n'),
         ('sub', 'void ExtCfg(int pin, int cfg, int option) {\n\tuint32_t edge = GPIO_MODE_IT_RISING, pull = GPIO_PULLDOWN;      // a counting input\'s, unless SETPIN CIN says\n\tint i;\n\n    if(IsInvalidPin(pin)) error("Invalid pin");\n', 'void ExtCfg(int pin, int cfg, int option) {\n\tuint32_t edge = GPIO_MODE_IT_RISING, pull = GPIO_PULLDOWN;      // a counting input\'s, unless SETPIN CIN says\n\tint i;\n\n    if(WinPinsThere() && cfg == EXT_NOT_CONFIG && IsInvalidPin(pin)) return;\n    if(IsInvalidPin(pin)) error("Invalid pin");\n'),
         ('sub', 'void initExtIO(void) {\n\tint i;\n', 'void initExtIO(void) {\n\tint i;\n\tWinPinsGo();\n'),
         ('re', '(PinDef\\[(\\w+)\\]\\.sfr)->ODR \\^= (PinDef\\[\\2\\]\\.bitnbr);', 'WinPinsNot(\\1, \\3);', 0),
@@ -375,7 +409,27 @@ for f, l in {
         ('sub', '        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {', '        if(mode == CMM2_PIN_OD) WinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, pull == CMM2_PULL_UP ? 1 : pull == CMM2_PULL_DOWN ? 2 : 0);\n        if(mode == CMM2_PIN_OD && pull != CMM2_PULL_NONE) {'),
     ],
     'Src/Onewire.c': [
+        # Linux comes between: the timed parts in a quiet moment, the Pi's own pull-up besides the resistor, and a temperature only if its check byte is right
+        ('re', r'PinSetBit\(pin, ODCSET\);', 'WinWire(pin);', 0), ('re', r'ExtCfg\(pin, EXT_NOT_CONFIG, 0\);(\s*// set pin to unconfigured)', r'WinWireFree(pin);\1', 0),
+        ('sub', '\tPinSetBit(pin, LATCLR);\t\t\t\t\t\t\t\t\t\t\t// drive pin low\n\tuSec(481);', '\tWinExact(1); WinExact(2);\n\tPinSetBit(pin, LATCLR);\t\t\t\t\t\t\t\t\t\t\t// drive pin low\n\tuSec(481);'),
+        ('re', r'(uSec\(481\);[^\n]*\n\t)(PinSetBit\(pin, TRISSET\);)', r'\1if(!WinPinsThere()) \2'),
+        ('re', r'(uSec\(411\);[^\n]*\n)', r'\1\tWinExact(0);\n'),
+        ('re', r'(    __disable_irq\(\);)(\n\tfor \(loop)', r'\1 WinExact(1); WinExact(2);\2', 2), ('sub', '    __enable_irq();\n', '    WinExact(0); __enable_irq();\n', 2),
+        ('sub', 'long long int *ds18b20Timers;\n', '''long long int *ds18b20Timers;
+static MMFLOAT WinTemp(int pin) {                                   // a Raspberry Pi's: all nine bytes, and again if the ninth does not agree
+    unsigned char b[9], crc; int i, k, any;
+    if(!ow_readBit(pin) && !ow_readBit(pin)) return 1000.0;         // the conversion is not over
+    for(k = 0; k < 10; k++) {
+        if(!ow_reset(pin)) continue;
+        ow_writeByte(pin, 0xcc); ow_writeByte(pin, 0xBE);
+        for(i = any = crc = 0; i < 9; i++) { any |= b[i] = ow_readByte(pin); crc ^= b[i]; for(int n = 0; n < 8; n++) crc = crc & 1 ? crc >> 1 ^ 0x8C : crc >> 1; }
+        if(any && crc == 0) return (MMFLOAT)((short)(((unsigned short)b[1] << 8) | b[0])) / 16.0;
+    }
+    return 1000.0;
+}
+'''),
+        ('sub', '\tif(!ow_readBit(pin)) {\n\t\tfret = 1000.0;', '\tif(WinPinsThere()) fret = WinTemp(pin);\n\telse if(!ow_readBit(pin)) {\n\t\tfret = 1000.0;'),
         ('sub', '        uSec(10);\n\t\tPinSetBit(pin, LATSET);\t', '        uSec(WinPinsThere() ? 4 : 10);                              // (Linux adds 5 us: under the 15 that a 1 may take)\n\t\tPinSetBit(pin, LATSET);\t'),
-        ('re', '(int ow_readBit\\(int pin\\) \\{\\n\\tint result;\\n)', "\\1\tif(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)\n\t\tPinSetBit(pin, ODCSET);\n\t\tPinSetBit(pin, LATCLR);                                     // (low for 5 to 8 us, and read within the 15 that a sensor promises)\n\t\tPinSetBit(pin, LATSET);\n\t\tuSec(1);\n\t\tresult = PinRead(pin);\n\t\tuSec(55);\n\t\treturn result;\n\t}\n"),
+        ('re', '(int ow_readBit\\(int pin\\) \\{\\n\\tint result;\\n)', "\\1\tif(WinPinsThere()) {                                            // (Linux takes longer to change a pin's direction: open drain throughout)\n\t\tWinWire(pin);\n\t\tWinWireAt(0); PinSetBit(pin, LATCLR);                       // (read within the 15 us that a sensor promises, but not at once: the line rises slowly)\n\t\tPinSetBit(pin, LATSET);\n\t\tWinWireAt(11);\n\t\tresult = PinRead(pin);\n\t\tWinWireAt(70);\n\t\treturn result;\n\t}\n"),
     ],
 }.items(): PATCHES.setdefault(f, []).extend(l)
