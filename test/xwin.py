@@ -110,7 +110,9 @@ def keyboard(port, *lays):                      # (KEYDOWN empties what INKEY$ w
     o = press(37, 38); check("Ctrl+A", codes(o) == [1], o); o = press(66) + press(38) + press(66); check("Caps Lock", codes(o) == [65], o)
     k.do("keydown", 38); time.sleep(1.6); k.do("keyup", 38); o = r.read(.3); check("a key held repeats", len(codes(o)) > 6, o)
     o = press(37, 54); check("Ctrl+C stops the program", o.rstrip().endswith(">"), o)
-    o = r.read(.3); k.do("type", "--delay", "12", "Print 6 * 7, \"It's {[(#~@)]}\""); r.key("Return"); o = r.read(1.5); check("typed as a person would", " 42" in o and "It's {[(#~@)]}" in o.split("\n")[-2], o); r.close(); k.close()
+    o = r.read(.3); k.do("type", "--delay", "12", "Print 6 * 7, \"It's {[(#~@)]}\""); r.key("Return"); o = r.read(1.5); check("typed as a person would", " 42" in o and "It's {[(#~@)]}" in o.split("\n")[-2], o)
+    for d in "0", "2", "12", "25", "60": k.do("type", "--delay", d, 'Print "aabb 1122 hello MM 3000"'); r.key("Return"); o = r.read(.8); check("the same letter twice, %s ms apart" % d, "aabb 1122 hello MM 3000" in o.split("\n")[1:][0], o)
+    r.close(); k.close()
 
 # ---- the mouse
 REL = '''MODE 1,8

@@ -239,6 +239,8 @@ PATCHES = {
         ("sub", "keyCode == USB_HID_KEYBOARD_KEYPAD_KEYPAD_NUM_LOCK_AND_CLEAR)\n\t\treturn 0;\n",
                 "keyCode == USB_HID_KEYBOARD_KEYPAD_KEYPAD_NUM_LOCK_AND_CLEAR)\n\t\treturn 0;\n\t{ int w = WinKeyChar(keyCode, modifier); if(w >= 0) return w; }\n"),
         ("sub", "uint8_t c = APP_MapKeyToUsage(key, modifier);", "uint8_t c = WinKeyPress(key, modifier);"),
+        # a switch's bounce is not for here, and letters typed by another program, or sent by a remote desktop, can come this close together
+        ("sub", "if (data == lastdata && HAL_GetTick() - lasttime < 25)", "if (0 && data == lastdata && HAL_GetTick() - lasttime < 25)"),
     ],
     "Src/External.c": [("sub", "CountInterrupt=(char *)option;", "CountInterrupt=(char *)(uint32_t)option;"), 
         # an output's level can be read back

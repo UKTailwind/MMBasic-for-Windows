@@ -1095,7 +1095,7 @@ void USR_KEYBRD_ProcessData(uint8_t data)
 	static uint32_t lasttime;
 	if (data == 0)
 		return;
-	if (data == lastdata && HAL_GetTick() - lasttime < 25)   /* the same key twice within 25 ms */
+	if (0 && data == lastdata && HAL_GetTick() - lasttime < 25)   /* the same key twice within 25 ms */
 		return;
 	lasttime = HAL_GetTick();
 	lastdata = data;
