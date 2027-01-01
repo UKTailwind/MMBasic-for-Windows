@@ -192,7 +192,7 @@ r = plain(c.cmd('OPTION DEFAULT PATH "work/deep"') + c.cmd('PRINT CWD$; MM.INFO(
     + c.cmd('OPTION SEARCH PATH "/work/"') + c.cmd('CHDIR SEARCH') + c.cmd('PRINT CWD$') + c.cmd('OPTION DEFAULT PATH "nowhere"') + c.cmd('OPTION LIST') + c.cmd('PRINT MM.INFO(WIDTH); MM.INFO(FONTCOUNT); " "; MM.INFO$(PLATFORM)')
     + c.cmd('OPTION DEFAULT FONT 7') + c.cmd('PRINT MM.INFO(FONTWIDTH)'))
 check("DEFAULT PATH, DEFAULT FONT", "A:/work/deepA:/work/deepA:/work/deep" in r and "\nA:/work/deep\r" in r and "\nA:/work\r" in r and 'DEFAULT PATH "A:/work/deep"' in r and re.search(" 100 224 MMBasic for (Windows|Linux)", r) and "\n 6\r" in r, r)
-c.send("OPTION DEFAULT MODE 21\r"); time.sleep(2); c.s.close(); c.s = socket.create_connection(("127.0.0.1", 2497), 3); c.s.settimeout(.05); c.send("\r"); c.read(2)
+c.send("OPTION DEFAULT MODE 21\r"); time.sleep(2); c.s.close(); c.s = socket.create_connection(("127.0.0.1", c.port), 3); c.s.settimeout(.05); c.send("\r"); c.read(2)
 r = c.cmd("PRINT MM.HRES; MM.VRES"); r2 = c.cmd("OPTION LIST"); check("OPTION DEFAULT MODE 21", "1920 1000" in r and "Default mode 21" in r2 and "1920x1000" in r2, r + r2)
 c.send("QUIT\r"); time.sleep(1); check("QUIT", c.p.poll() == 0, c.p.poll()); c.close()
 c = con(); r = plain(c.cmd("PRINT CWD$")); check("the default path at the start", "A:/work/deep" in r, r); c.close()

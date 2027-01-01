@@ -8,6 +8,7 @@ class Con:
     def __init__(s, port=2424, exe=None, home=None, args=()):
         s.p = None
         if exe:
+            if os.name != "nt": port += 1000           # (Windows opens WSL's ports too: the same test on both at once would meet itself)
             s.p = tie(subprocess.Popen([exe, "-port", str(port), "-console", "-home", home, "-log", os.path.join(home, "..", "mmbasic.log")] + list(args),
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE))
         end = time.time() + 5
@@ -16,7 +17,7 @@ class Con:
             except OSError:
                 if time.time() > end: raise
                 time.sleep(.05)
-        s.s.settimeout(.05)
+        s.port = port; s.s.settimeout(.05)
     def read(s, t=5, until=b"> "):
         b = b""; end = time.time() + t
         while time.time() < end:
