@@ -1,6 +1,6 @@
-# MMBasic for Windows and Linux
+# MMBasic for Windows, Linux and the Raspberry Pi
 
-The BASIC of the Colour Maximite 2, in a window on your PC. One file, `MMBasic.exe` on Windows and `mmbasic` on Linux: nothing to install.
+The BASIC of the Colour Maximite 2, in a window on your PC or Raspberry Pi. One file, `MMBasic.exe` on Windows and `mmbasic` on Linux: nothing to install.
 
 ![The prompt](guide/prompt.png)
 
@@ -9,8 +9,9 @@ The BASIC of the Colour Maximite 2, in a window on your PC. One file, `MMBasic.e
 - **One source** for Windows, Linux and the CMM2's own firmware. What is corrected in one is corrected in the others.
 - **Runs the CMM2's apps**: emulators from a ZX81 to an Amiga and a 386 PC, games, a word processor, a spreadsheet, a web browser, a C compiler and more.
 - **Uses the PC's own** drives, sound, gamepads, mouse, serial ports and network.
+- **On a Raspberry Pi 3, 4 or 5 it works the 40-pin connector** too, with the CMM2's commands and pin numbers: inputs and outputs, `PWM`, servos, `I2C`, `SPI`, `COM1`, sensors, infra-red remotes.
 
-Real pins, `I2C`, `SPI` and the like are not there, as a PC has none.
+On a PC, real pins, `I2C`, `SPI` and the like are not there, as it has none.
 
 ## Get it
 
@@ -35,11 +36,25 @@ tar xzf ~/Downloads/MMBasic_for_Linux_PC.tar.gz -C ~ && ~/mmbasic/mmbasic -menu
 ```
 
 It needs a 64-bit Intel or AMD PC of about 2009 or later, and a Linux from 2022 or later, such as Linux Mint 21 or Ubuntu 22.04. It has been tried on Linux Mint 27.
-A version for the Raspberry Pi 4 and 5 is in testing: its source is here, but there is no download yet.
+
+| For a Raspberry Pi 3, 4 or 5 | |
+|---|---|
+| `install_pi.sh` | does it all: see the line below |
+| `MMBasic_for_Raspberry_Pi.tar.gz` | MMBasic, the apps, two examples for the pins and the guide in one file |
+| `MMBasic_for_Raspberry_Pi_program_only.tar.gz` | MMBasic alone, for those who have the apps |
+| `MMBasic_for_Linux_Guide.pdf` | the guide: it has a chapter on the Pi and its pins |
+
+It needs the 64-bit Raspberry Pi OS from 2023 (Bookworm) or later. Nothing has to be downloaded first. This line in a terminal on the Pi fetches MMBasic with all its apps, puts it in the menu, sets the Pi up for the pins and restarts it:
+
+```
+curl -fsSL https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest/download/install_pi.sh | sudo bash
+```
+
+The pins are for 3.3 V only. Unlike a CMM2's, they do not stand 5 V: that damages the Pi.
 
 On Windows it needs a 64-bit one, and has been tried on Windows 11. The exe is not signed, so the first time Windows may warn of an unknown publisher: *More info*, then *Run anyway*.
 
-This is a release candidate, 8.00.00RC2. Please report what does not work in [Issues](https://github.com/UKTailwind/MMBasic-for-Windows/issues).
+This is a release candidate, 8.00.00RC3. Please report what does not work in [Issues](https://github.com/UKTailwind/MMBasic-for-Windows/issues).
 
 ## Manuals
 

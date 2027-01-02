@@ -4,7 +4,7 @@ import glob, os, platform, re, sys, zipfile
 SMALL = "-small" in sys.argv; SMALL and sys.argv.remove("-small"); HOW = zipfile.ZIP_DEFLATED if SMALL else zipfile.ZIP_STORED
 A = sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/apps-linux/" + (os.environ.get("MMB_ARCH") or platform.machine()); PUT = {"doom": "Doom/", "scummvm": "quest/", "micropython": ""}
 mine = {PUT.get(d, d + "/") + os.path.basename(f): f for f in glob.glob(A + "/*/*") if f.endswith((".app", ".mod")) for d in [os.path.basename(os.path.dirname(f))]}; src = zipfile.ZipFile(sys.argv[1]); no = []
-VERSION = "8.00.00RC2"
+VERSION = "8.00.00RC3"
 START = """Getting started with the programs of MMBasic for Linux
 ======================================================
 

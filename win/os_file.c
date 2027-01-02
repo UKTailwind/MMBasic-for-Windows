@@ -162,4 +162,20 @@ const char *OsHomeDir(void) {                   /* -home folder, or Documents\MM
     OsMkdir(home);
     return home;
 }
+/* by way of a link, another letter, or drive A: and the folder that it is */
+int OsSame(const char *a, const char *b) {
+    const char *p[2] = {a, b}; WCHAR w[WP], n[2][WP]; BY_HANDLE_FILE_INFORMATION f[2]; int i, named = 1;
+    for(i = 0; i < 2; i++) {
+        HANDLE h = CreateFileW(W(p[i], w), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if(h == INVALID_HANDLE_VALUE) return 0;
+        DWORD l = GetFinalPathNameByHandleW(h, n[i], WP, 0);
+        if(!l || l >= WP) named = 0;
+        if(!GetFileInformationByHandle(h, &f[i])) memset(&f[i], 0, sizeof(f[i]));
+        CloseHandle(h);
+    }
+    if(named && !_wcsicmp(n[0], n[1])) return 1;
+    /* two names of one file (a hard link). Its number alone is not enough: some network drives give every file the same */
+    return f[0].dwVolumeSerialNumber == f[1].dwVolumeSerialNumber && f[0].nFileIndexLow == f[1].nFileIndexLow && f[0].nFileIndexHigh == f[1].nFileIndexHigh &&
+        (f[0].nFileIndexLow || f[0].nFileIndexHigh) && (!named || (f[0].nNumberOfLinks > 1 && f[1].nNumberOfLinks > 1 && f[0].nFileSizeLow == f[1].nFileSizeLow));
+}
 int OsDriveThere(int letter) { return letter >= 'A' && letter <= 'Z' && (GetLogicalDrives() >> (letter - 'A') & 1); }

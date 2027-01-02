@@ -220,6 +220,10 @@ int OsUtime(const char *p, int y, int mo, int d, int h, int mi, int s) {
     u[1].tv_sec = mktime(&t); u[1].tv_nsec = 0; u[0].tv_sec = 0; u[0].tv_nsec = UTIME_OMIT;
     return utimensat(AT_FDCWD, w, u, 0) ? Err(errno) : OSE_OK;
 }
+int OsSame(const char *a, const char *b) {
+    char x[WP], y[WP]; struct stat s, t;
+    return !Real(a, x) && !Real(b, y) && !stat(x, &s) && !stat(y, &t) && s.st_dev == t.st_dev && s.st_ino == t.st_ino;
+}
 int OsDiskFree(const char *p, uint64_t *fr, uint64_t *tot) {
     char w[WP]; struct statvfs v; int r = Real(p, w);
     if(r) return r;

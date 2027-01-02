@@ -124,6 +124,7 @@ int OsRemove(const char *path);
 int OsRename(const char *from, const char *to);
 int OsChmod(const char *path, int attr, int mask);              /* FatFs's bits */
 int OsUtime(const char *path, int y, int mo, int d, int h, int mi, int s);
+int OsSame(const char *a, const char *b);                        /* the same file or folder, by whatever names */
 int OsDriveThere(int letter);
 int OsDiskFree(const char *path, uint64_t *free, uint64_t *total);
 /* OPTION MEMORY LARGE's: kept free from the start */

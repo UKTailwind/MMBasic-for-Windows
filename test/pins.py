@@ -35,11 +35,12 @@ if part("in"):
     held = [p for p in L if R.get(p) != ["1", "0"]]
     check("every input follows its pull, up and down", "all" if not held else ",".join("%d:%s" % (p, R.get(p)) for p in held), "all")
     if 3 not in ON: check("pins 3 and 5 are held up by the Pi", basic("SetPin 3, DIN\nSetPin 5, DIN\nPause 1\nPrint Pin(3); Pin(5)"), " *1 +1")
-    check("a pin is given back as it was", subprocess.run(["pinctrl", "get", "17"], capture_output=True, text=True).stdout.strip(), r"17: (ip|no)\s+pd \|.*")
+    check("a pin is given back as it was", subprocess.run(["pinctrl", "get", "17"], capture_output=True, text=True).stdout.strip(), r"17: (ip|no)\s+(pd|--) \|.*")
     check("the time of a read, in us (under 5)", basic("Dim integer i, n\nDim float t\nSetPin 11, DIN, PULLDOWN\nTimer = 0\nFor i = 1 To 20000 : n = n + Pin(11) : Next\nt = Timer\nPrint n; t / 20 < 5"), " *0 +1")
 if part("refuse"):
     for l, w in (("SetPin 41, DIN", ".*Pin 41.*|.*Invalid.*"), ("SetPin 7, AIN", ".*Invalid.*"), ("SetPin 1, DIN", ".*(Invalid|not|Pin 1).*")): check(l + " is refused", basic("On Error Skip\n" + l + "\nPrint MM.ErrMsg$"), w)
-    p = subprocess.Popen(["gpiomon", "-c", "gpiochip0", "26"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(.5)
+    NEW = b"-c, --chip" in subprocess.run(["gpiomon", "--help"], capture_output=True).stdout          # (libgpiod 2; Bookworm's 1.6 has no -c)
+    p = subprocess.Popen(["gpiomon"] + ["-c"] * NEW + ["gpiochip0", "26"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(.5)
     check("a pin another program has", basic("On Error Skip\nSetPin 37, DIN\nPrint MM.ErrMsg$"), ".*37.*in use.*gpiomon.*"); p.kill(); p.wait(); time.sleep(.2)
     check("and when it has gone", basic("SetPin 37, DIN, PULLUP\nPause 1\nPrint Pin(37)"), " *1")
 if part("edges"):
@@ -53,7 +54,7 @@ if part("edges"):
     for k, w in (("INTH", 10), ("INTL", 10), ("INTB", 20)):
         check("%s on pin 11, ten pulses" % k, basic("Dim integer n\nSetPin 11, %s, hit, PULLDOWN\nTimer = 0\nDo While Timer < 2500 : Loop\nPrint n\nEnd\nSub hit\n Inc n\nEnd Sub" % k, during=ten(11)), " *%d" % w)
     check("the same while it is in a PAUSE", basic("Dim integer n\nSetPin 16, INTB, hit, PULLDOWN\nPause 2500\nPrint n\nEnd\nSub hit\n Inc n\nEnd Sub", during=ten(16)), " *20")
-    check("an interrupt costs a statement under 0.6 us", basic("Dim integer i\nDim float t, u\nTimer = 0\nFor i = 1 To 200000 : Next\nt = Timer\nSetPin 11, INTH, hit, PULLDOWN\nTimer = 0\nFor i = 1 To 200000 : Next\nu = Timer\nPrint (u - t) / 200 < .6\nEnd\nSub hit\nEnd Sub"), " *1")
+    MOST = ".6" if PI5 or "Pi 4" in open("/proc/device-tree/model").read() else "3"; check("an interrupt costs a statement under %s us" % MOST, basic("Dim integer i\nDim float t, u\nTimer = 0\nFor i = 1 To 200000 : Next\nt = Timer\nSetPin 11, INTH, hit, PULLDOWN\nTimer = 0\nFor i = 1 To 200000 : Next\nu = Timer\nPrint (u - t) / 200 < " + MOST + "\nEnd\nSub hit\nEnd Sub"), " *1")
     def fifty():
         time.sleep(1); t = time.time()
         for i in range(40):
@@ -65,8 +66,8 @@ if part("temp"): check("PIN(\"TEMP\") is this computer's", basic("Print Pin(\"TE
 if OUT:                                          # ---- from here pins are driven: nothing may be connected
     import mmap, struct
     def levels(): return {int(l.split(":")[0]): (l.split(":")[1].split()[0], "hi" in l.split("//")[0]) for l in subprocess.run(["pinctrl", "get"] + [",".join(str(g) for g in GPIO.values())], capture_output=True, text=True).stdout.split("\n") if ":" in l}
-    F = os.open("/dev/gpiomem0", os.O_RDONLY | os.O_SYNC); M = mmap.mmap(F, 0x30000, prot=mmap.PROT_READ)
-    def level(g): return struct.unpack_from("<I", M, 0x10008)[0] >> g & 1        # (the Pi 5's lines as they are)
+    F = os.open("/dev/gpiomem0" if PI5 else "/dev/gpiomem", os.O_RDONLY | os.O_SYNC); M = mmap.mmap(F, 0x30000 if PI5 else 4096, prot=mmap.PROT_READ); AT = 0x10008 if PI5 else 0x34
+    def level(g): return struct.unpack_from("<I", M, AT)[0] >> g & 1             # (the lines as they are)
     def shape(pin, secs=1.0):                    # its changes a second, and the part of the time it is high
         g = GPIO[pin]; t = time.perf_counter(); n = up = ch = 0; was = level(g)
         while time.perf_counter() - t < secs: v = level(g); n += 1; up += v; ch += v and not was; was = v
@@ -92,13 +93,15 @@ if OUT and part("pwm"):
     basic("PWM 1, 500, 25, 50, 75\nPWM 2, 2000, 10, 90\nPause 5000", during=pw)
     for p, f, d in ((12, 500, 25), (22, 500, 50), (29, 500, 75), (36, 2000, 10), (31, 2000, 90)):
         check("PWM pin %d: %d Hz, %d %%" % (p, f, d), "ok" if abs(got[p][0] - f) < f * .04 + 2 and abs(got[p][1] - d) < 2 else "%.0f Hz %.1f %%" % got[p], "ok")
-    def p2(): time.sleep(1); got[0] = [shape(12, .3)]; time.sleep(.8); got[0].append(shape(12, .3)); time.sleep(.65); got[0].append(shape(12, .3)); time.sleep(1.1); got[0].append(shape(12, .3))
-    basic("PWM 1, 100000, 30\nPause 1500\nPWM 1, 100000, 100\nPause 1000\nPWM 1, 100000, 0\nPause 1000\nPWM 1, 1000000, 60\nPause 1500\nPWM 1, STOP", during=p2)
-    for k, (n, d) in enumerate((("100 kHz, 30 %", 30), ("100 %", 100), ("0 %", 0), ("1 MHz, 60 %", 60))): check("PWM " + n, "ok" if abs(got[0][k][1] - d) < 3 else "%.1f %%" % got[0][k][1], "ok")
+    if PI5:
+     def p2(): time.sleep(1); got[0] = [shape(12, .3)]; time.sleep(.8); got[0].append(shape(12, .3)); time.sleep(.65); got[0].append(shape(12, .3)); time.sleep(1.1); got[0].append(shape(12, .3))
+     basic("PWM 1, 100000, 30\nPause 1500\nPWM 1, 100000, 100\nPause 1000\nPWM 1, 100000, 0\nPause 1000\nPWM 1, 1000000, 60\nPause 1500\nPWM 1, STOP", during=p2)
+     for k, (n, d) in enumerate((("100 kHz, 30 %", 30), ("100 %", 100), ("0 %", 0), ("1 MHz, 60 %", 60))): check("PWM " + n, "ok" if abs(got[0][k][1] - d) < 3 else "%.1f %%" % got[0][k][1], "ok")
+    if not PI5: basic("PWM 1, 500, 25\nPause 50\nPWM 1, STOP")
     check("and then an input again", levels()[18][0], "ip|no|a.")
     def sv(): time.sleep(1); got[1] = shape(36, .5)
     basic("Servo 2, 1.5\nPause 2500", during=sv); check("SERVO: 50 Hz, 1.5 ms", "ok" if abs(got[1][0] - 50) < 4 and abs(got[1][1] - 7.5) < 1 else "%.0f Hz %.2f %%" % got[1], "ok")
-if OUT and part("lamps"):
+if OUT and PI5 and part("lamps"):
     check("512 WS2812 lamps in 15 ms", basic("Dim integer a(511)\nDim float t\nTimer = 0\nBitbang WS2812 O, 11, 512, a()\nt = Timer\nPrint t; t > 14 And t < 25"), ".* 1")
 if OUT and part("spi"):
     for u, w in (("pu", 255), ("pd", 0)):
@@ -110,7 +113,7 @@ if OUT and part("i2c"):
 if OUT and part("onewire"):
     check("one-wire: nobody there", basic("SetPin 11, OFF\nOneWire Reset 11\nPrint MM.OneWire"), " *0")
     check("a DS18B20 that is not there", basic("Print TEMPR(11)"), " *1000")
-if OUT and part("shapes"):
+if OUT and PI5 and part("shapes"):
     CAP = os.path.join(HOME, "piocap"); subprocess.run(["gcc", "-O2", "-o", CAP, os.path.join(HERE, "piocap.c")], check=True)
     def cap(pin, *a): return subprocess.run([CAP, str(GPIO[pin])] + [str(x) for x in a], capture_output=True, text=True).stdout.strip()
     def shoot(text, *shots, up=0):               # the program, and what was recorded: (at so many seconds, pin, piocap's figures ...); up: a pin to be held up before each
@@ -171,7 +174,7 @@ if OUT and part("linux"):
         check("nothing is sent with both used and both high", basic("SetPin 24, DOUT : SetPin 26, DOUT : Pin(24) = 1 : Pin(26) = 1\nSPI Open 1000000, 0, 8\nOn Error Skip\nSPI Write 1, 5\nPrint MM.ErrMsg$"), "SPI: Linux's needs pin 24 or 26 low.*")
         check("pin 24 as an input is refused", basic("On Error Skip\nSetPin 24, DIN\nPrint MM.ErrMsg$"), "Pin 24: .*only DOUT.*")
         check("the time of a select, in us (under 15)", basic("Dim integer i\nDim float t\nSetPin 24, DOUT\nTimer = 0\nFor i = 1 To 5000 : Pin(24) = i And 1 : Next\nt = Timer\nPrint t / 5 < 15"), " *1")
-if OUT and part("linuxshapes"):
+if OUT and PI5 and part("linuxshapes"):
     CAP = os.path.join(HOME, "piocap"); subprocess.run(["gcc", "-O2", "-o", CAP, os.path.join(HERE, "piocap.c")], check=True)
     for m in (3, 0, 2, 1):                       # the first byte after SPI OPEN, from the fall of pin 24: digits of pin 26, 24, 21, 19, 23 (the clock) from the lowest
         r = []

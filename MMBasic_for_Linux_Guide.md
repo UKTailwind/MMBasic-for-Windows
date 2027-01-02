@@ -1,6 +1,6 @@
 # MMBasic for Linux
 
-**User Guide, version 8.00.00RC2**
+**User Guide, version 8.00.00RC3**
 
 ![The prompt](guide/linux_prompt.png)
 
@@ -12,7 +12,7 @@ written on one runs on the other.
 
 It is one file, `mmbasic`. There is nothing to install, and no other file is needed. It needs:
 
-- a PC with a 64-bit Intel or AMD processor, made in about 2009 or later, or a Raspberry Pi 4 or 5 (see [On a Raspberry Pi](#on-a-raspberry-pi));
+- a PC with a 64-bit Intel or AMD processor, made in about 2009 or later, or a Raspberry Pi 3, 4 or 5 (see [On a Raspberry Pi](#on-a-raspberry-pi));
 - a Linux from 2022 or later, such as Linux Mint 21, Ubuntu 22.04, Debian 12 or Fedora 36, or anything newer than those.
 
 You can use it:
@@ -85,7 +85,7 @@ That is all. MMBasic is now in the desktop's menu, under *Programming*. To leave
 What the line does:
 
 - It puts MMBasic in a new folder, `mmbasic`, in your home folder, with this guide.
-- It puts the apps in the folder `MMBasic` in your Documents. That folder is MMBasic's drive `A:`.
+- It puts the apps in the folder `MMBasic` in your Documents. That folder is MMBasic's drive `A:`. More is in [Where drive A: is](#where-drive-a-is).
 - It adds MMBasic to the menu. Nothing else on the computer is changed.
 
 If your browser saves downloads somewhere other than `Downloads`, name that folder instead. Without a terminal, extract the file into your home folder with the file manager,
@@ -199,7 +199,8 @@ To bring in a whole program without the editor, copy its text, type `AUTOSAVE "n
 F1 runs it too.
 
 `FM` is the file manager. It has two panels, each with a folder of its own. It copies, moves, renames and deletes, and opens, runs, plays or
-shows a file. F1 there lists its keys.
+shows a file. F1 there lists its keys. It starts with drive `A:` on the left and `C:` on the right. Press V, or click *V:Drive* at the top, and then a
+drive's letter, to show any other drive in the panel you are in. G goes to a folder, and takes a drive too, such as `C:/home`.
 
 ## Drives and files
 
@@ -214,7 +215,23 @@ and have spaces. To Linux `Test.txt` and `TEST.TXT` are two names. In MMBasic ca
 
 MMBasic starts in `A:/`. `OPTION DEFAULT PATH "C:/home/`*you*`/work"` makes it start in another folder.
 
-**Take care with `KILL`, `RMDIR` and the file manager's Delete on `C:`.** They are real, and do not use the wastebasket. Linux stops them only on files that
+To use another drive, type its name in a path, such as `LOAD "D:/work/clock.bas"`, or make it the current one with `DRIVE "D:"`.
+
+### Where drive A: is
+
+It does not matter where the program `mmbasic` itself is, or from which folder you start it. Drive `A:` is always the folder `MMBasic` inside your Documents, and
+MMBasic makes that folder the first time it runs. Your programs and the apps belong in there. In the desktop's file manager, open *Documents* and
+then `MMBasic`. In MMBasic it is the same folder as `C:/home/`*you*`/Documents/MMBasic`.
+
+**To use another folder as drive `A:`,** start MMBasic with `-home` and the folder:
+
+```
+~/mmbasic/mmbasic -home ~/mybasic
+```
+
+MMBasic then keeps its options and settings in that folder too, and uses nothing in your Documents. What you start from the menu still has the folder in your Documents.
+
+**Take care with `KILL`, `RMDIR` and the file manager's Delete on `C:` and the other drives.** They are real, and do not use the wastebasket. Linux stops them only on files that
 are not yours.
 
 ## Programs from other machines
@@ -421,10 +438,25 @@ one run.
 
 ## On a Raspberry Pi
 
-MMBasic for Linux also runs on a **Raspberry Pi 4 or 5**, with the 64-bit Raspberry Pi OS from 2023 (Bookworm) or later. `uname -m` in a terminal must say
-`aarch64`: on the 32-bit system it does not run. All of this guide is true there too, with two differences: the name of the download, and the pins.
+MMBasic for Linux also runs on a **Raspberry Pi 3, 4 or 5**, with the 64-bit Raspberry Pi OS from 2023 (Bookworm) or later. `uname -m` in a terminal must say
+`aarch64`: on the 32-bit system it does not run. All of this guide is true there too, with two differences: how it is put in place, and the pins.
 
-Download `MMBasic_for_Raspberry_Pi.tar.gz`, open a terminal and type this line:
+Save your work in other programs. Then open a terminal on the Pi, and copy and paste this line:
+
+```
+curl -fsSL https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest/download/install_pi.sh | sudo bash
+```
+
+That is all. Nothing has to be downloaded first. The line:
+
+- fetches the newest MMBasic with all its apps and this guide from GitHub, about 93 MB, and puts them in place;
+- adds MMBasic to the desktop's menu, under *Programming*;
+- sets the Pi up for the pins: see [Switching the pins on](#switching-the-pins-on);
+- restarts the Pi, 10 seconds after it says so. Ctrl+C stops that, and you restart it later yourself.
+
+It may ask for your password. MMBasic's programs, its drive `A:`, are then in the folder `MMBasic` in your Documents. **A newer version** comes with the same line.
+
+**For a Pi without the internet,** take `MMBasic_for_Raspberry_Pi.tar.gz` from the [latest release][release] to it on a USB stick. With that file in your folder `Downloads`, this line does the rest:
 
 ```
 tar xzf ~/Downloads/MMBasic_for_Raspberry_Pi.tar.gz -C ~ && sudo ~/mmbasic/install
@@ -474,7 +506,7 @@ Here is the connector as you see it with the USB sockets at the bottom. Every pi
 
 ### Switching the pins on
 
-**The line above that puts MMBasic in place does it all.** Its second half, `sudo ~/mmbasic/install`, sets the Pi up for MMBasic once, asks for your password, and offers to restart the Pi at the end:
+**The line that puts MMBasic in place has done it all.** This is what it sets, once:
 
 | What it sets | What it is for |
 |---|---|
@@ -486,7 +518,7 @@ Here is the connector as you see it with the USB sockets at the bottom. Every pi
 
 It leaves everything else as it is. Inputs, outputs, interrupts, counting, `PWM`, sensors, infra-red, I2C, I2C2 and SPI2 need nothing switched on at all.
 
-This shows how everything stands, and changes nothing:
+Its program stays on the Pi, as `~/mmbasic/install`. This shows how everything stands, and changes nothing:
 
 ```
 ~/mmbasic/install check
@@ -498,12 +530,14 @@ And this puts the Pi's settings back as they were before, if you want pins 8, 10
 sudo ~/mmbasic/install undo
 ```
 
+`sudo ~/mmbasic/install` sets them again. All three use the MMBasic that is there, and fetch nothing.
+
 **Real-time** means that Linux gives MMBasic one of the Pi's four processors, undisturbed, for the moment that a sensor or a pulse takes: a few thousandths of a second as a rule. The other three carry on. Without it
 everything works too, but a busy Pi then spoils some readings. It is one line in the file `/etc/security/limits.d/mmbasic.conf`, which lets members of the group `gpio` ask for it.
 
 ### COM1: the serial port on pins 8 and 10
 
-`sudo ~/mmbasic/install` has switched it on. On a new Pi it is off, or Linux uses it for itself.
+The installer has switched it on. On a new Pi it is off, or Linux uses it for itself.
 
 **To switch it by hand,** open the Pi's menu, then *Preferences*, then *Control Centre* (*Raspberry Pi Configuration* on Bookworm). Under *Interfaces*, *Serial Port* has to be **on** and *Serial Console*
 **off**. Then restart the Pi.
@@ -566,7 +600,7 @@ MMBasic then uses it too, for `I2C` only and at 100 kHz, and pins 3 and 5 are fo
 
 ### SPI: pins 19, 21 and 23, and pins 38, 35 and 40
 
-`sudo ~/mmbasic/install` has switched on Linux's own SPI for the first of them, as a display needs it. Pins 19, 21 and 23 are then for SPI only. Pins 24 and 26 are its select lines: a program can use
+The installer has switched on Linux's own SPI for the first of them, as a display needs it. Pins 19, 21 and 23 are then for SPI only. Pins 24 and 26 are its select lines: a program can use
 them as outputs, but not as inputs. To have these five pins for other things, switch *SPI* off under *Interfaces* in the Pi's *Control Centre*. `SPI` still works then, but slowly, as MMBasic makes the signals itself,
 which is how `SPI2` always works.
 
@@ -576,7 +610,7 @@ Wait 0.3 seconds after the first contact before you trust a position.
 
 ### Servos and PWM
 
-A servo needs nothing more than the [real-time](#switching-the-pins-on) that `sudo ~/mmbasic/install` has set. Connect it to any of these pins:
+A servo needs nothing more than the [real-time](#switching-the-pins-on) that the installer has set. Connect it to any of these pins:
 
 | Output | Pin |
 |---|---|
@@ -588,8 +622,8 @@ A servo needs nothing more than the [real-time](#switching-the-pins-on) that `su
 
 On a Pi 5 its own pulse machines make up to four outputs exactly, at any speed.
 
-On a Pi 4 MMBasic makes the pulses itself. In real-time they are steady: with an oscilloscope on pin 22, pulses of 1.5 ms were never more than about 0.01 ms too long, with the Pi at rest and with eight endless
-programs running. This holds up to 500 Hz. Faster PWM, up to 20 kHz, does not have real-time: it is good for lamps and motors, and while it runs on one output, a servo on another may twitch.
+On a Pi 3 or 4 MMBasic makes the pulses itself. In real-time they are steady: with an oscilloscope on pin 22 of a Pi 4, pulses of 1.5 ms were never more than about 0.01 ms too long, with the Pi at rest and with eight endless
+programs running. A Pi 3 is nearly as steady, with a single longer pulse now and then that a servo does not show. This holds up to 500 Hz. Faster PWM, up to 20 kHz, does not have real-time: it is good for lamps and motors, and while it runs on one output, a servo on another may twitch.
 
 A servo takes its power from 5 V (pin 2 or 4), and its ground goes to one of the Pi's. Its signal wire can go straight to the pin. A large servo, or more than one, needs a supply of its own,
 with its ground joined to the Pi's.
@@ -639,6 +673,9 @@ the Pi has one of its own. One DS18B20 on a short wire works without it too, as 
 Linux can come between while these sensors send their answer. MMBasic works out what was sent from the parts that it did see, and with [real-time](#switching-the-pins-on) Linux keeps away: on a Pi 4 a DHT22
 then gave 41 right readings out of 42 with eight endless programs running beside it. `HUMID` gives 1000 for both values if a reading fails. The sensor needs a rest first, so try again after two seconds.
 
+`TEMPR` checks each answer of a DS18B20 and reads again if it is wrong, so it can take up to half a second. A program that talks to such a device itself, with `ONEWIRE`, should look at the check byte and read again too: on a
+Pi 3 a few answers in a hundred were spoilt, on a Pi 4 or 5 hardly any.
+
 **An HC-SR04 distance sensor** needs 5 V (pin 2 or 4): at 3.3 V it answers, but always with next to nothing. Its echo then has 5 V, so it goes to the Pi through a level converter, or through the two
 resistors described above, and then not to pin 3 or 5. The trigger can go straight to a pin or through the converter. `DISTANCE(trigger, echo)` gives centimetres, or a negative number if nothing came back:
 
@@ -649,7 +686,7 @@ PRINT DISTANCE(3, 5)
 With a level converter on those pins, 800 readings of something 8 cm away all came within half a centimetre. Linux can still spoil one now and then, so take the middle one of five where it matters.
 
 **An infra-red receiver** for remote controls goes on pin 32, the only one that `IR` listens to, and takes its power from 3.3 V (pin 1 or 17). It understands Sony remotes and those with the NEC code,
-which most simple ones have. This shows the number of each button:
+which most simple ones have. A remote that is not quite to its maker's specification is read too. This shows the number of each button:
 
 ```
 DIM INTEGER dev, button
@@ -677,7 +714,7 @@ Loop
 - A pin is left alone until a program sets it up. It becomes an input again when the program ends or MMBasic is closed.
 - If Linux itself uses a pin, `SETPIN` says so and does not take it away.
 - Counting works to about 100 kHz.
-- PWM is exact on a Pi 5. On a Pi 4 it is steady enough for a servo up to 500 Hz, and good for lamps and motors above that: see [Servos and PWM](#servos-and-pwm).
+- PWM is exact on a Pi 5. On a Pi 3 or 4 it is steady enough for a servo up to 500 Hz, and good for lamps and motors above that: see [Servos and PWM](#servos-and-pwm).
 
 ### An example: the Enviro pHAT
 
@@ -800,12 +837,16 @@ This is a release candidate. On a PC with Linux Mint 27 (Cinnamon, NVIDIA card):
 
 The same checks gave the same result on Ubuntu 26.04, in Windows' own Linux (WSL).
 
-On a Raspberry Pi 4 with Raspberry Pi OS (trixie) the same suite passed too. Every pin that MMBasic uses was
-tried there with wires from pin to pin: inputs and outputs, interrupts, counting, `PWM`, `SERVO`, `PULSE`, both SPI buses, and COM1 up to 921,600 baud. I2C was
-tried with the Enviro pHAT's four chips, and a switch, an LED, a DS18B20,
-a DHT11, a DHT22, a servo (on pin 12, with the PWM hardware; the signal without it was checked with an oscilloscope), an HC-SR04 distance sensor, an infra-red receiver, two GPS receivers (on pins 8 and 10, and on USB) and a 4-inch SPI display with its touch panel work there too. The sound, from the headphone socket and from the monitor, the keyboard and the mouse were tried by hand, and
-the servo also while a tune played from the monitor. The pins were also tried on a
-Pi 5, with nothing connected to them.
+On a Raspberry Pi 3 (Model B), a Pi 4 and a Pi 5, with Raspberry Pi OS (Bookworm on the Pi 3, trixie on the others), the suite passed too, and on each of them these were tried by hand:
+
+- a DS18B20 thermometer, a DHT11 or DHT22, and a servo (on pin 22; on the Pi 4 on pin 12 with the PWM hardware, and pin 22 with an oscilloscope);
+- the Enviro pHAT's four chips by I2C, and a 4-inch SPI display with its touch panel;
+- the sound: from the headphone socket on the Pi 3 and 4, and from the monitor on the Pi 4 and 5.
+
+Nearly every pin that MMBasic uses was tried on all three, with nothing connected. On the Pi 4 that was done with wires from pin to pin too: inputs and outputs, interrupts, counting, `PWM`, `SERVO`, `PULSE`, both SPI buses, and COM1 up to 921,600 baud. A switch, an LED
+and a GPS on pins 8 and 10 were tried there as well, and the HC-SR04 distance sensor on the Pi 3 and 4. An infra-red remote was tried on the Pi 4 and 5: on the Pi 3 something in the room disturbed the receiver, and there its decoder was tried with a wire instead.
+
+The apps run on all three. On a Pi 3 a few of the heaviest are slower than they should be: the Nintendo emulator, for example, shows about 39 pictures a second in place of 60, and Hexen 29 in place of 35.
 
 These have not been tried yet: other kinds of Linux and other desktops, versions older than those two, serial devices on USB, USB sticks, and printing. If something
 does not work, say what you typed, what you got and which Linux you have. Starting with `-log notes.txt` makes a file that helps.
@@ -818,3 +859,4 @@ does not work, say what you typed, what you got and which Linux you have. Starti
 [loadable]: https://github.com/UKTailwind/CMM2V1.5/releases/latest/download/Colour_Maximite_2_Loadable_Programs.pdf
 [orch]: https://github.com/UKTailwind/CMM2V1.5/releases/tag/orchestra
 [winguide]: https://github.com/UKTailwind/MMBasic-for-Windows/blob/main/MMBasic_for_Windows_Guide.md
+[release]: https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest

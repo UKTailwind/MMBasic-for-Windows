@@ -1,16 +1,20 @@
-MMBasic for the Raspberry Pi 4 and 5, with the 64-bit Raspberry Pi OS
-=====================================================================
+MMBasic for the Raspberry Pi 3, 4 and 5, with the 64-bit Raspberry Pi OS
+========================================================================
 
-To put it in place
-  Open a terminal and type this line:
+To put it in place, or a newer one in its place
+  Open a terminal and type this line. It fetches everything, sets the Pi up for
+  the pins, and restarts it:
+
+curl -fsSL https://github.com/UKTailwind/MMBasic-for-Windows/releases/latest/download/install_pi.sh | sudo bash
+
+  For a Pi without the internet, with this file in Downloads:
 
       tar xzf ~/Downloads/MMBasic_for_Raspberry_Pi.tar.gz -C ~ && sudo ~/mmbasic/install
 
-  It asks for your password, sets the Pi up for MMBasic, and offers to restart it.
   MMBasic is then in the desktop's menu, under Programming, and its programs are
   in the folder MMBasic in your Documents, which is its drive A:.
 
-  What the second half sets on the Pi: real-time for programs that use the pins,
+  What the installer sets on the Pi: real-time for programs that use the pins,
   the serial port COM1 on pins 8 and 10, and Linux's fast SPI for displays.
       ~/mmbasic/install check         shows how everything stands
       sudo ~/mmbasic/install undo     puts the Pi's settings back as they were

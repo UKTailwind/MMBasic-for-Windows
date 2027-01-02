@@ -52,7 +52,7 @@ PATCHES = {
         ("sub", "PicoActive = (w != 0);", "PicoActive = (w != 0) && !own;"), ("sub", "void __attribute__((section(\".bank2\"), noinline)) DefaultModeSet(int first, int force) {\n", "void __attribute__((section(\".bank2\"), noinline)) DefaultModeSet(int first, int force) {\n\tWinModeDefault();\n"),
         ("cut", "PLL3_Config"), ("sub", "/* PLL3_Config: the Windows layer's */", "HAL_StatusTypeDef PLL3_Config(RCC_PLL3InitTypeDef *pll3, uint32_t Divider);")],
     # this version has a number of its own (Peter, 30 Dec 2026): changed here only, and the exe's properties follow (win/mmbasic.rc)
-    "Inc/Version.h": [("re", r'^#define VERSION\s+"[^"]*"', '#define VERSION         "8.00.00RC2"')],
+    "Inc/Version.h": [("re", r'^#define VERSION\s+"[^"]*"', '#define VERSION         "8.00.00RC3"')],
     "Inc/Configuration.h": [limit(n) for n in LIMITS if n != "MAXOPENFILES"],
     "Inc/Hardware_Includes.h": [("re", r"^(\s*#define PROG_FLASH_SIZE) 0x80000", r"\1 (WinLim.progsize)")],
     # a level of calls in 16 bits, not 8: OPTION MEMORY LARGE lets them nest 1000 deep
@@ -233,7 +233,85 @@ PATCHES = {
         ("sub", "        } while (c == -1);\n        ShowCursor(false);\n        UiPointer(0);\n        EdKeyNow = c;\n", "        } while (c == -1);\n        WinPasteTo = 0;\n        ShowCursor(false);\n        UiPointer(0);\n        EdKeyNow = c;\n"),
         ("sub", "        unsigned char ch = EdGetKey();\n        if (ch == '\\n')                                 // (CMM2: Enter is '\\n', EdInkey)", "        WinPasteTo = 4;\n        unsigned char ch = EdGetKey();\n        WinPasteTo = 0;\n        if (ch == '\\n')                                 // (CMM2: Enter is '\\n', EdInkey)"),
         ("sub", "#define EDIT_BUFFER_BYTES (1024 * 1024)", "#define EDIT_BUFFER_BYTES (WinLim.edit)"), ("sub", "EdDrive(name) == 'C' ? !usb_msc_is_mounted() : !MDD_SDSPI_CardDetectState()", "!WinDriveThere(EdDrive(name))"), ("sub", "FErrorMsg[EdDrive(name) == 'C' ? 21 : 20]", "FErrorMsg[21]"), ("sub", "    int c = MMInkey();\n    if (c == -1)\n        return -1;", "    int c = MMInkey();\n    if (c == -1)\n        return WinRelax(), -1;")],
-    "Src/FileManager.c": [("sub", "        routinechecks();\n        c = MMInkey();\n        if (c == ESC)", "        routinechecks();\n        c = MMInkey();\n        if (c == -1) WinRelax();\n        if (c == ESC)")],
+    # FM: every drive of the PC (the CMM2 has A: and C:). FM's number of a drive is 1 for A:, 2 for C: as there, and the letter itself for the others
+    "Inc/FileManager_cmm2.h": [
+        ("sub", "static int FatFSFileSystem = 1;\n", "static int FatFSFileSystem = 1;\n#define FM_LETTER(fs)       ((fs) > 2 ? (char)(fs) : (fs) == 2 ? 'C' : 'A')\n#define FM_DRIVE(letter)    ((letter) == 'C' ? 2 : (letter) > 'C' ? (letter) : 1)\n"),
+        ("sub", "    if(fs == 2 && !usb_msc_is_mounted()) return 0;\n    if(fs != 1 && fs != 2) return 0;\n", "    if(!WinDriveThere(FM_LETTER(fs))) return 0;\n"),
+        ("sub", "filepath[0] = (fs == 2) ? 'C' : 'A';", "filepath[0] = FM_LETTER(fs);")],
+    "Src/FileManager.c": [
+        ("sub", "        routinechecks();\n        c = MMInkey();\n        if (c == ESC)", "        routinechecks();\n        c = MMInkey();\n        if (c == -1) WinRelax();\n        if (c == ESC)"),
+        ("re", r"    return filesystem == 2 \? 'C' : 'A';[^\n]*", "    return FM_LETTER(filesystem);"),
+        ("sub", "    if (filesystem == 2)\n        return 1;\n    return 0;\n", "    if (filesystem == 2 || (filesystem > 'C' && filesystem <= 'Z'))\n        return 1;\n    return 0;\n"),
+        ("re", r"A/C:Dr(?:ive|v)(?=  S:Sort  F3:List(?:  SPACE:Mark(?:  /:Type-select)?)?\")", "V:Drive", 3),
+        ("sub", "FM_HELP_ROW(\"A C\", \"Change drive\"", "FM_HELP_ROW(\"V  A  C\", \"Change drive\""),
+        # V: the drives that are there, one chosen by its letter or a click on it; C and A as on the CMM2
+        ("sub", "static int fm_confirm_action(const char *prompt)\n", """static int fm_pick_drive(void)
+{
+    char line[80] = "Drive?";
+    int c, d, n = 6, col;
+    for (d = 'A'; d <= 'Z'; d++)
+        if (d != 'B' && WinDriveThere(d))
+            n += sprintf(line + n, " %c", d);
+    fm_draw_field(0, Option.Height - 1, Option.Width, line, FM_ANSI_STATUS, YELLOW, BLACK);
+    fm_mouse_reset();
+    while (1)
+    {
+        int clicked;
+        routinechecks();
+        c = MMInkey();
+        if (c == ESC)
+        {
+            clicked = fm_terminal_mouse();
+            if (!clicked)
+                return 0;
+        }
+        else
+            clicked = c == -1 && fm_mouse_poll();
+        if (clicked)
+        {
+            col = fm_mouse_col;
+            if (fm_mouse_kind != FM_MOUSE_LEFT || fm_mouse_row != Option.Height - 1 || col < 7 || col >= n || line[col] == ' ')
+                continue;
+            c = line[col];
+        }
+        if (c == -1)
+        {
+            WinRelax();
+            continue;
+        }
+        c = mytoupper(c);
+        if (c == 'B')
+            c = 'A';
+        if (c >= 'A' && c <= 'Z' && WinDriveThere(c))
+            return c;
+    }
+}
+
+static int fm_confirm_action(const char *prompt)
+"""),
+        ("sub", "        case 'A':\n        case 'B':\n        case 'C':\n        {\n            int newfs = c == 'C' ? 2 : 1;", """        case 'V':
+        case 'A':
+        case 'B':
+        case 'C':
+        {
+            if (c == 'V')
+            {
+                c = fm_pick_drive();
+                if (!c)
+                {
+                    fm_draw_field(0, Option.Height - 1, Option.Width, status, FM_ANSI_STATUS, YELLOW, BLACK);
+                    break;
+                }
+            }
+            int newfs = FM_DRIVE(c);"""),
+        # G: a path with a drive's letter goes to that drive
+        ("sub", "    if (!fm_resolve_path(panel->path, input, target, sizeof(target)))\n", "    int fs = panel->filesystem, drv = mytoupper(input[0]), other = input[1] == ':' && drv >= 'A' && drv <= 'Z';\n    if (other)\n        fs = FM_DRIVE(drv);\n    if (!fm_resolve_path(other ? \"/\" : panel->path, other ? input + 2 : input, target, sizeof(target)))\n"),
+        ("sub", "    if (!fm_path_exists_dir(panel->filesystem, target))\n", "    if (!fm_path_exists_dir(fs, target))\n"),
+        ("sub", "    strncpy(panel->path, target, FF_MAX_LFN - 1);\n", "    panel->filesystem = fs;\n    strncpy(panel->path, target, FF_MAX_LFN - 1);\n"),
+        # A: is a folder on C: or another drive: nothing is copied onto itself or into itself by its other name, and both panels show what changed
+        ("sub", "    int may = fm_may_write(dstfs, dstfile, status, statuslen);\n", "    if (WinSame(srcfile, dstfile))\n    {\n        snprintf(status, statuslen, \"Source and destination are the same\");\n        return 0;\n    }\n    int may = fm_may_write(dstfs, dstfile, status, statuslen);\n"),
+        ("sub", "        if (src->filesystem == dst->filesystem && fm_path_contains_icase(srcpath, dstpath))\n", "        char from[FM_PATH_MAX + 2], to[FM_PATH_MAX + 2];\n        snprintf(from, sizeof(from), \"%c:%s\", fm_drive_letter(src->filesystem), srcpath);\n        snprintf(to, sizeof(to), \"%c:%s\", fm_drive_letter(dst->filesystem), dstpath);\n        if (WinInside(from, to))\n"),
+        ("sub", "    if (other->filesystem == cur->filesystem &&\n        fm_stricmp(other->path, cur->path) == 0)\n", "    char a[FF_MAX_LFN + 3], b[FF_MAX_LFN + 3];\n    snprintf(a, sizeof(a), \"%c:%s\", fm_drive_letter(cur->filesystem), cur->path);\n    snprintf(b, sizeof(b), \"%c:%s\", fm_drive_letter(other->filesystem), other->path);\n    if (WinSame(a, b))\n")],
     "Src/Timers.c": [("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0)],
     "Src/USBKeyboard.c": [("sub", "static bool USBenabled = false;", "bool USBenabled = false;"), ("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0)],
     "Src/I2C.c": [("re", r"(static int i2c_transfer\([^\n]*\{\n\tI2C_TypeDef \*r = h->Instance;\n)", r"\1\tif(1) return WinI2c(h, held, addr8, buf, n, rd, hold, timeout);\n")],
@@ -250,8 +328,9 @@ PATCHES = {
         ("re", r"([\w\]\[\.]+(?:->sfr)?)->BSRR = ([^;]+);", r"WinPins(\1, \2);", 0),("sub", "uint32_t c = DWT->CYCCNT;", "uint32_t c = WinCycles();"), ("sub", "RxCycLast = DWT->CYCCNT;", "RxCycLast = WinCycles();"),
         # BITSTREAM sets its timer going by a macro that writes the register, which win/hal.c does not see: it waited for ever
         ("re", r"__HAL_TIM_ENABLE\(&htim17\);", "HAL_TIM_Base_Start(&htim17);", 0),
-        # open-collector: CNPUSET makes the pin an input, so that nothing came out of it (the CMM2's own, 1 January 2027: take this out when it is corrected there)
-        ("sub", "\t\tPinSetBit(pin, CNPUSET);\n", "\t\tWinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, 1);\n")],
+        # open-collector: the pull-up, which the CMM2 sets in the chip's register
+        ("re", r"\t\tint b = 2 \* __builtin_ctz\(PinDef\[pin\]\.bitnbr\);[^\n]*\n\t\tMODIFY_REG\(PinDef\[pin\]\.sfr->PUPDR, 3u << b, GPIO_PULLUP << b\);[^\n]*\n",
+         "\t\tWinPinPull(PinDef[pin].sfr, PinDef[pin].bitnbr, 1);          // the pull-up alone: PinSetBit's CNPUSET makes the pin an input\n", 1)],
     "Src/stepper_cmm2.c": [("sub", "DWT->CYCCNT", "WinCycles()", 2)],
     "Src/main.c": [("sub", "  RBMode = (Option.Compile <= RB_SHADOW && RB_STREAM_SIZE) ? Option.Compile : RB_OFF;", "  RBMode = RB_OFF; /* (there is no compiler here) */"),
         ("sub", "void CheckAbort(void) {\n", "void CheckAbort(void) {\n\tWinCSubCheck();\n"), ("sub", "SDMemory=GetMemory(512*1024);", "SDMemory=GetMemory(PROG_FLASH_SIZE);"), ("sub", "mymemset(SDMemory,0xFF,512*1024);", "mymemset(SDMemory,0xFF,PROG_FLASH_SIZE);"), ("sub", "(toupper(*p) == 'A' || toupper(*p) == 'B' || toupper(*p) == 'C')", "isalpha(*p)"), 
@@ -276,7 +355,8 @@ PATCHES = {
     ],
     "Src/GPS.c": [("sub", "struct _reent *reent = _REENT;", "static struct tm tmbuf;"), ("sub", "  _REENT_CHECK_TM(reent);\n", ""),
                   ("sub", "(struct tm *)_REENT_TM(reent)", "&tmbuf")],
-    "Src/FileIO.c": [("sub", '"The logical drive number is invalid"', '"Drive not present"'), ("sub", "    p = strupr(getFstring(cmdline));  // get the directory name and convert to a standard C string\n    for(i=0;i<strlen(p);i++)if(p[i]=='\\\\')p[i]='/';  //allow backslash for the DOS oldies\n    if(strcmp(p,\".\")==0)return;",
+    "Src/FileIO.c": [("sub", "if(strcasecmp(dir, todir) == 0) error(\"Source and", "if(strcasecmp(dir, todir) == 0 || WinSame(dir, todir)) error(\"Source and"), ("sub", "if(strcasecmp(a, b) == 0) error(\"Source and destination are the same\");\n\tCopyOneFile", "if(strcasecmp(a, b) == 0 || WinSame(a, b)) error(\"Source and destination are the same\");\n\tCopyOneFile"),
+        ("sub", '"The logical drive number is invalid"', '"Drive not present"'), ("sub", "    p = strupr(getFstring(cmdline));  // get the directory name and convert to a standard C string\n    for(i=0;i<strlen(p);i++)if(p[i]=='\\\\')p[i]='/';  //allow backslash for the DOS oldies\n    if(strcmp(p,\".\")==0)return;",
             "    if((p = WinChdir(cmdline)) == NULL) p = strupr(getFstring(cmdline));  // get the directory name and convert to a standard C string\n    for(i=0;i<strlen(p);i++)if(p[i]=='\\\\')p[i]='/';  //allow backslash for the DOS oldies\n    if(strcmp(p,\".\")==0)return;"),
         ("sub", "ImageLayout((unsigned char *)img, 512 * 1024, NULL)", "ImageLayout((unsigned char *)img, PROG_FLASH_SIZE, NULL)"),
         # A: is the folder; any other letter is the PC's own drive (the CMM2 has only C:, its USB drive)

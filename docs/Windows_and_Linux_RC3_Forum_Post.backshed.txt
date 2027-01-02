@@ -1,0 +1,45 @@
+[CENTER][SIZE=5][COLOR=BLUE][B]MMBasic for Windows and Linux 8.00.00RC3[/B][/COLOR][/SIZE][/CENTER]
+[B]https://github.com/UKTailwind/MMBasic-for-Windows/releases/tag/v8.00.00RC3[/B]
+
+The third release candidate of MMBasic for Windows and for Linux PCs is on GitHub. It corrects a fault that could empty a file, and the file manager now reaches every drive of the PC.
+
+The same release has the first MMBasic for the Raspberry Pi, which has a post of its own.
+
+
+[SIZE=4][COLOR=BLUE][B]How to update from RC2[/B][/COLOR][/SIZE]
+• [B]Windows:[/B] put the new MMBasic.exe in place of the old one.
+• [B]Linux:[/B] download MMBasic_for_Linux_PC_program_only.tar.gz, open a terminal and paste this line:
+
+[CODE]tar xzf ~/Downloads/MMBasic_for_Linux_PC_program_only.tar.gz -C ~[/CODE]
+
+The apps are those of RC2, except that the Amiga and the BBC Micro emulators use less of the processor. To have those two as well, take [B]MMBasic_for_Windows_Programs.zip[/B] and unzip it into the folder MMBasic in your Documents, or on Linux take the large file MMBasic_for_Linux_PC.tar.gz. Your options, programs, ROMs and saved games stay as they are. If you have changed one of the BASIC programs that came with the apps, save it under another name first.
+
+If you are new to it, the guide for your system tells you how to start: [B]MMBasic_for_Windows_Guide.pdf[/B] or [B]MMBasic_for_Linux_Guide.pdf[/B].
+
+
+[SIZE=4][COLOR=BLUE][B]Corrected[/B][/COLOR][/SIZE]
+• [B]Copying a file onto itself by its other name emptied it.[/B] Drive A: is also a folder on one of the PC's drives, so the same file has two names, such as A:/test.bas and C:/Users/you/Documents/MMBasic/test.bas. COPY and the file manager now refuse to do this. RC1 and RC2 both had this fault, so please update.
+• [B]OPTION COMPILE ON[/B] could crash MMBasic. It is now ignored, because programs here do not need it.
+• [B]WEB TCP READ[/B] ended a server's program if a request was longer than the array. Now the array gets what it can hold.
+• [B]WEB MQTT CONNECT[/B] says at once if the name is not found.
+• [B]TFTP[/B] with very large blocks wrote wrong bytes.
+• [B]PRINT[/B] lost count of the column if a function in the same line changed the font.
+• [B]The links inside the guides' PDFs[/B] now work.
+
+
+[SIZE=4][COLOR=BLUE][B]New[/B][/COLOR][/SIZE]
+• [B]The file manager reaches every drive,[/B] USB sticks and network drives too. Press V, or click V:Drive at the top, and choose a letter. Or press G and type a path, such as D:/work.
+• [B]The guides say where drive A: is.[/B] It is the folder MMBasic in the Documents folder that Windows or Linux uses for you, wherever that is. If you have moved your Documents to another disk, drive A: is there too. To use another folder, start MMBasic with -home and the folder:
+
+[CODE]MMBasic.exe -home "D:\My BASIC"[/CODE]
+
+
+[SIZE=4][COLOR=BLUE][B]What to watch for[/B][/COLOR][/SIZE]
+• [B]The file manager can now delete on every drive.[/B] Delete is real there, and does not use the recycle bin. Folders that Windows or Linux protects stay protected.
+• [B]The apps are for one system only.[/B] Those from a CMM2, from Windows and from Linux are not exchangeable. The games, ROMs, disks and settings are the same files on all of them.
+
+
+[SIZE=4][COLOR=BLUE][B]Testing[/B][/COLOR][/SIZE]
+The conformance suite, about 1,700 checks, passed on Windows 11 and on Ubuntu inside Windows, and every app was started from the new downloads. I would still like to hear from anyone with Windows 10, or with a Linux other than Mint.
+
+Please report problems here, or as an issue at https://github.com/UKTailwind/MMBasic-for-Windows/issues. Say what you typed, what you got, and which Windows or Linux you have.

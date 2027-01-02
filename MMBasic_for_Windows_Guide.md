@@ -1,6 +1,6 @@
 # MMBasic for Windows
 
-**User Guide, version 8.00.00RC2**
+**User Guide, version 8.00.00RC3**
 
 ![The prompt](guide/prompt.png)
 
@@ -73,7 +73,7 @@ What it cannot do is work real pins, as a PC has none. See [What is not there](#
 1. Put `MMBasic.exe` in any folder and double-click it. It is not a signed program, so Windows may say the first time that it is from
    an unknown publisher. Choose *More info*, then *Run anyway*.
 2. If you want the apps, unzip `MMBasic_for_Windows_Programs.zip` into the folder `MMBasic` in your Documents. Make that
-   folder if it is not there yet. It is drive `A:`.
+   folder if it is not there yet. It is drive `A:`. [Where drive A: is](#where-drive-a-is) tells how to find it, or to use another folder.
 3. For the ROMs that some of the emulators need, type `RUN "roms.bas"`. It fetches them from the internet.
 
 That is all. To leave, close the window or type `QUIT`.
@@ -185,21 +185,42 @@ To bring in a whole program without the editor, copy its text, type `AUTOSAVE "n
 F1 runs it too.
 
 `FM` is the file manager. It has two panels, each with a folder of its own. It copies, moves, renames and deletes, and opens, runs, plays or
-shows a file. F1 there lists its keys.
+shows a file. F1 there lists its keys. It starts with drive `A:` on the left and `C:` on the right. Press V, or click *V:Drive* at the top, and then a
+drive's letter, to show any other drive in the panel you are in. G goes to a folder, and takes a drive too, such as `D:/work`.
 
 ## Drives and files
 
 | Drive | What it is |
 |---|---|
 | `A:` (and `B:`) | the folder `MMBasic` in your Documents. It is made the first time |
-| `C:`, `D:` and so on | the PC's own drives |
+| `C:`, `D:` and so on | the PC's own drives, with USB sticks, SD cards and network drives |
 
 So a program for the CMM2, which has its SD card as A:, runs as it is: copy the card's files to `Documents\MMBasic`. File names can be long
 and have spaces. As on Windows, capitals make no difference.
 
 MMBasic starts in `A:/`. `OPTION DEFAULT PATH "C:/work"` makes it start in another folder.
 
-**Take care with `KILL`, `RMDIR` and the file manager's Delete on `C:`.** They are real, and do not use the recycle bin.
+To use another drive, type its name in a path, such as `LOAD "D:/work/clock.bas"`, or make it the current one with `DRIVE "D:"`.
+
+### Where drive A: is
+
+It does not matter where `MMBasic.exe` itself is, or from which folder you start it. Drive `A:` is always the folder `MMBasic` inside your Documents, and
+MMBasic makes that folder the first time it runs. **Your programs, and the unzipped apps, belong in there.** Copying the zip itself is not enough.
+
+To see it, press the Windows key and R together, type `shell:Personal` and press Enter. Windows opens your Documents. They are often in
+`C:\Users\`*you*`\Documents`, but not always: if you have moved your Documents to another disk, or OneDrive keeps them, then drive `A:` is there too, and
+nothing of it is on `C:`. A folder called Documents or `MMBasic` that you made somewhere else is not the one that Windows means.
+
+**To use another folder as drive `A:`,** start MMBasic with `-home` and the folder:
+
+```
+MMBasic.exe -home "D:\My BASIC"
+```
+
+To have it always so, make a shortcut to `MMBasic.exe`. Right-click it, choose *Properties*, and put `-home "D:\My BASIC"` after what is in the box *Target*, with a
+space before it. MMBasic then keeps its options and settings in that folder too, and uses nothing in your Documents.
+
+**Take care with `KILL`, `RMDIR` and the file manager's Delete on `C:` and the other drives.** They are real, and do not use the recycle bin.
 
 ## Programs from other machines
 

@@ -178,7 +178,7 @@ static inline unsigned char fm_color_key(int c)
 
 static inline char fm_drive_letter(int filesystem)
 {
-    return filesystem == 2 ? 'C' : 'A';                 // CMM2: the SD card (drive 1) is A:, as B: is
+    return FM_LETTER(filesystem);
 }
 
 static int fm_path_is_root(const char *path)
@@ -508,7 +508,7 @@ static int fm_filesystem_supported(int filesystem)
 {
     if (filesystem == 1)                                // CMM2: A: (or B:), the SD card, and C:
         return 1;
-    if (filesystem == 2)
+    if (filesystem == 2 || (filesystem > 'C' && filesystem <= 'Z'))
         return 1;
     return 0;
 }
@@ -1033,8 +1033,10 @@ static void fm_sync_other_panel_cache(fm_panel_t *panels, int active)
 {
     fm_panel_t *cur = &panels[active];
     fm_panel_t *other = &panels[active ^ 1];
-    if (other->filesystem == cur->filesystem &&
-        fm_stricmp(other->path, cur->path) == 0)
+    char a[FF_MAX_LFN + 3], b[FF_MAX_LFN + 3];
+    snprintf(a, sizeof(a), "%c:%s", fm_drive_letter(cur->filesystem), cur->path);
+    snprintf(b, sizeof(b), "%c:%s", fm_drive_letter(other->filesystem), other->path);
+    if (WinSame(a, b))
         other->cache_valid = 0;
 }
 
@@ -1638,11 +1640,11 @@ static int fm_draw_panel_entries(fm_panel_t *panel, int active, int x, int width
 static const char *fm_top_help_line(int width)
 {
     if (width >= 78)
-        return "F1:Help  A/C:Drive  S:Sort  F3:List  SPACE:Mark  /:Type-select";
+        return "F1:Help  V:Drive  S:Sort  F3:List  SPACE:Mark  /:Type-select";
     if (width >= 64)
-        return "F1:Help  A/C:Drive  S:Sort  F3:List  SPACE:Mark";
+        return "F1:Help  V:Drive  S:Sort  F3:List  SPACE:Mark";
     if (width >= 50)
-        return "F1:Help  A/C:Drv  S:Sort  F3:List";
+        return "F1:Help  V:Drive  S:Sort  F3:List";
     return "F1:Help  S:Sort  F3:List";
 }
 
@@ -1806,7 +1808,7 @@ static void fm_show_help_screen(void)
     FM_HELP_ROW("N", "New file", "R", "Rename");
     FM_HELP_ROW("DEL", "Delete", "X", "Recursive del");
     FM_HELP_ROW("K  F11", "Make dir", "G", "Go to path");
-    FM_HELP_ROW("A C", "Change drive", "S", "Sort");
+    FM_HELP_ROW("V  A  C", "Change drive", "S", "Sort");
     FM_HELP_ROW("F  F9", "Set filter", "W  F10", "Clear filter");
     FM_HELP_ROW("/", "Type-select", "H  ?", "Help");
     FM_HELP_ROW("T  F6", "Stop audio", "- +", "Volume up/dn");
@@ -1926,6 +1928,48 @@ static int fm_ask(const char *prompt, const char *suffix, const char *keys)
         if (c >= 'a' && c <= 'z')
             c = mytoupper(c);
         if (c == ESC || (c > 0 && c < 128 && strchr(keys, c)))
+            return c;
+    }
+}
+
+static int fm_pick_drive(void)
+{
+    char line[80] = "Drive?";
+    int c, d, n = 6, col;
+    for (d = 'A'; d <= 'Z'; d++)
+        if (d != 'B' && WinDriveThere(d))
+            n += sprintf(line + n, " %c", d);
+    fm_draw_field(0, Option.Height - 1, Option.Width, line, FM_ANSI_STATUS, YELLOW, BLACK);
+    fm_mouse_reset();
+    while (1)
+    {
+        int clicked;
+        routinechecks();
+        c = MMInkey();
+        if (c == ESC)
+        {
+            clicked = fm_terminal_mouse();
+            if (!clicked)
+                return 0;
+        }
+        else
+            clicked = c == -1 && fm_mouse_poll();
+        if (clicked)
+        {
+            col = fm_mouse_col;
+            if (fm_mouse_kind != FM_MOUSE_LEFT || fm_mouse_row != Option.Height - 1 || col < 7 || col >= n || line[col] == ' ')
+                continue;
+            c = line[col];
+        }
+        if (c == -1)
+        {
+            WinRelax();
+            continue;
+        }
+        c = mytoupper(c);
+        if (c == 'B')
+            c = 'A';
+        if (c >= 'A' && c <= 'Z' && WinDriveThere(c))
             return c;
     }
 }
@@ -2697,17 +2741,21 @@ static int fm_go_to_path(fm_panel_t *panel, char *status, int statuslen)
         snprintf(status, statuslen, "Path unchanged");
         return 0;
     }
-    if (!fm_resolve_path(panel->path, input, target, sizeof(target)))
+    int fs = panel->filesystem, drv = mytoupper(input[0]), other = input[1] == ':' && drv >= 'A' && drv <= 'Z';
+    if (other)
+        fs = FM_DRIVE(drv);
+    if (!fm_resolve_path(other ? "/" : panel->path, other ? input + 2 : input, target, sizeof(target)))
     {
         snprintf(status, statuslen, "Invalid path");
         return 0;
     }
-    if (!fm_path_exists_dir(panel->filesystem, target))
+    if (!fm_path_exists_dir(fs, target))
     {
         snprintf(status, statuslen, "Path not found");
         return 0;
     }
 
+    panel->filesystem = fs;
     strncpy(panel->path, target, FF_MAX_LFN - 1);
     panel->path[FF_MAX_LFN - 1] = 0;
     panel->selected = 0;
@@ -3305,6 +3353,11 @@ static int fm_copy_one(const char *srcfile, const char *dstfile, char *status, i
 
 static int fm_copy_file_path(int srcfs, const char *srcfile, int dstfs, const char *dstfile, char *status, int statuslen, int *file_count, int *dir_count)
 {
+    if (WinSame(srcfile, dstfile))
+    {
+        snprintf(status, statuslen, "Source and destination are the same");
+        return 0;
+    }
     int may = fm_may_write(dstfs, dstfile, status, statuslen);
     if (may != FM_DONE)
         return may;
@@ -3526,7 +3579,10 @@ static int fm_copy_selected(fm_panel_t *src, fm_panel_t *dst, char *status, int 
             snprintf(status, statuslen, "Path too long");
             return 0;
         }
-        if (src->filesystem == dst->filesystem && fm_path_contains_icase(srcpath, dstpath))
+        char from[FM_PATH_MAX + 2], to[FM_PATH_MAX + 2];
+        snprintf(from, sizeof(from), "%c:%s", fm_drive_letter(src->filesystem), srcpath);
+        snprintf(to, sizeof(to), "%c:%s", fm_drive_letter(dst->filesystem), dstpath);
+        if (WinInside(from, to))
         {
             snprintf(status, statuslen, "Destination inside source not allowed");
             return 0;
@@ -4612,11 +4668,21 @@ fm_relaunch:
                 }
             }
             break;
+        case 'V':
         case 'A':
         case 'B':
         case 'C':
         {
-            int newfs = c == 'C' ? 2 : 1;                 // CMM2: A: and B: are the SD card
+            if (c == 'V')
+            {
+                c = fm_pick_drive();
+                if (!c)
+                {
+                    fm_draw_field(0, Option.Height - 1, Option.Width, status, FM_ANSI_STATUS, YELLOW, BLACK);
+                    break;
+                }
+            }
+            int newfs = FM_DRIVE(c);                 // CMM2: A: and B: are the SD card
             if (!fm_drive_available(newfs))
             {
                 snprintf(status, sizeof(status), "Drive %c: not ready", fm_drive_letter(newfs));

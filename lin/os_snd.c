@@ -60,7 +60,11 @@ void OsSoundOpen(void) {
     if(Wav) { static const char z[44] = {0}; fwrite(z, 1, 44, Wav); }
     if(OsOptionText("mute")) return;
 #ifdef __aarch64__
-    setenv("PULSE_LATENCY_MSEC", "47", 0);      /* a Pi's headphone socket pulses when PipeWire sends it pieces of 128 or 256 frames (what SDL's 512 come to): this makes them 512 */
+    /* a Pi's headphone socket pulses when PipeWire sends it pieces of 128 or 256 frames (what SDL's 512 come to): 47 ms makes them 512. A Pi 3's chip takes up to 960
+       frames at once: with 47 the driver is left with 24 to 100, now and then none (it warbles); with 93 about 1250, never under 890 */
+    char model[64] = ""; FILE *mf = fopen("/proc/device-tree/model", "re");
+    if(mf) { if(!fgets(model, sizeof model, mf)) *model = 0; fclose(mf); }
+    setenv("PULSE_LATENCY_MSEC", strstr(model, "Raspberry Pi 3") ? "93" : "47", 0);
 #endif
     extern int SoundAhead; const char *ms = getenv("PULSE_LATENCY_MSEC");   /* PipeWire takes a quarter of this at a time, often two together */
     int f = ms ? atoi(ms) * 441 / 20 + 256 : 0;

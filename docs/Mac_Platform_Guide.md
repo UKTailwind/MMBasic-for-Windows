@@ -3,6 +3,7 @@
 This document is for somebody who has an MMBasic for the Mac and wants it to become a platform of this repository, beside Windows, Linux on a PC and Linux on a Raspberry Pi. It is written so that an AI with the repository checked out can do the work from it, and so that a person can read it.
 
 - It describes commit **bc662b4** (`bc662b4a87c4f313c06519dbed6e64f3823bbeec`, tag `v8.00.00RC2`) of `https://github.com/UKTailwind/MMBasic-for-Windows`. All names and line numbers are from there.
+- **Since then 8.00.00RC3 has come** (tag `v8.00.00RC3`), with the Raspberry Pi's pins. Start from the newest `main`: the names here are still right, and the line numbers have moved a little. Two things are new among the touch points. `lin/os_pins.c` is the Pi's connector: on a PC without one `OsPins()` gives 0, and a Mac does the same. `OsSame(a, b)` in `os_file.c` tells whether two paths are the same file, for `COPY` and the file manager.
 - What it says about Windows and Linux was read from that source, or tried with it.
 - **Nothing in it was tried on a Mac.** What it says about macOS comes from the published documents and source listed in [section 18](#18-sources-for-what-is-said-about-macos), or is a proposal. Where the documents do not settle something, it says **TRY**, and what each result means.
 

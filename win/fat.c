@@ -137,6 +137,17 @@ int FatWindowsPath(const char *p, char *os) {       /* for the rest of the layer
     return Full(p, os);
 #endif
 }
+/* A CMM2's drives are separate cards; here A: is a folder that C: or D: has too, so a copy must look whether it goes onto itself */
+int WinSame(const char *a, const char *b) { char x[1200], y[1200]; return Full(a, x) == FR_OK && Full(b, y) == FR_OK && OsSame(x, y); }
+int WinInside(const char *dir, const char *p) {             /* p, which need not be there yet, is the folder dir or somewhere in it */
+    char d[1200], q[1200]; char *e;
+    if(Full(dir, d) != FR_OK || Full(p, q) != FR_OK) return 0;
+    for(;;) {
+        if(OsSame(d, q)) return 1;
+        if(!(e = strrchr(q, '/')) || !e[1]) return 0;
+        if(e == q || e[-1] == ':') e[1] = 0; else *e = 0;   /* ("/" and "C:/" keep theirs) */
+    }
+}
 int FatFolder(const char *p) { char os[1200]; OsStat st; return Full(p, os) == FR_OK && OsFileStat(os, &st) == 0 && st.dir; }
 int FatFromWindows(const char *os, char *p, int n) {        /* and the other way: A: for what is in its folder */
     char u[1200]; const char *h = OsHomeDir(); int k = 0;

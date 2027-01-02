@@ -17,15 +17,16 @@ extern BYTE MDD_SDSPI_CardDetectState(void);
 extern bool usb_msc_is_mounted(void);
 extern const char *DriveDir(char d);                    // FileIO.c: drive d's current directory, "A:/DIR"
 static int FatFSFileSystem = 1;
+#define FM_LETTER(fs)       ((fs) > 2 ? (char)(fs) : (fs) == 2 ? 'C' : 'A')
+#define FM_DRIVE(letter)    ((letter) == 'C' ? 2 : (letter) > 'C' ? (letter) : 1)
 
 static int fm_init_drive(int fs) {
     int ok, abort = OptionFileErrorAbort;
     char cur = filepath[0];
     if(fs == 1 && !MDD_SDSPI_CardDetectState()) return 0;
-    if(fs == 2 && !usb_msc_is_mounted()) return 0;
-    if(fs != 1 && fs != 2) return 0;
+    if(!WinDriveThere(FM_LETTER(fs))) return 0;
     OptionFileErrorAbort = 0;                           // (FM shows a drive that is not ready: it does not stop)
-    filepath[0] = (fs == 2) ? 'C' : 'A';                // the CMM2's InitSDCard readies filepath's drive
+    filepath[0] = FM_LETTER(fs);                // the CMM2's InitSDCard readies filepath's drive
     ok = InitSDCard();
     filepath[0] = cur;
     OptionFileErrorAbort = abort;

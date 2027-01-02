@@ -4,8 +4,8 @@ The Colour Maximite 2's MMBasic (https://github.com/UKTailwind/CMM2V1.5, branch 
 a layer of its own.
 What it does is in [MMBasic_for_Windows_Guide.md](MMBasic_for_Windows_Guide.md).
 
-`core/` is the CMM2's source as of its commit d49b409 (1 January 2027: 8.00.00RC8 with the corrections for OPTION PICOMITE, tabs, LPT1:, the network and infra-red remotes).
-Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log d49b409..`
+`core/` is the CMM2's source as of its commit 2272c77 (2 January 2027: 8.00.00RC8 with the corrections for OPTION PICOMITE, tabs, LPT1:, the network and infra-red remotes).
+Before going on, look at what has changed there since: `git -C ../CMM2V1.5 log 2272c77..`
 
 ## How it is put together
 
@@ -70,11 +70,14 @@ folder\MMBasic-for-Windows       this one
 
 | | |
 |---|---|
-| `build_linux.py` | builds the program `mmbasic`, on a PC or on a Raspberry Pi 4 or 5. Between the preprocessor and the compiler it makes a `long` an `int`, as on the CMM2 |
+| `build_linux.py` | builds the program `mmbasic`, on a PC or on a Raspberry Pi 3, 4 or 5. Between the preprocessor and the compiler it makes a `long` an `int`, as on the CMM2 |
 | `tools/sdl_linux.sh` | makes SDL2 to go inside the program. `MMB_SDL` is then its folder. Without it the computer's own `libsdl2-dev` is used, and the program needs SDL2 wherever it runs |
 | `lin/old.c` | functions that are newer than glibc 2.35, so that the program runs on a Linux from 2022 on. The build says which version it needs |
-| `tools/apps.py --linux NAME`, `--linux --own` | an app, or the modules in the program (`lin/own-x86_64`). `tools/sdk/linux` has what its library needs there |
-| `tools/linux_dist.sh PROGRAMS.zip` | the two downloads, from the Windows programs zip and the apps in `apps-linux` |
+| `tools/apps.py --linux NAME`, `--linux --own` | an app, or the modules in the program (`lin/own-x86_64` and `lin/own-aarch64`). `tools/sdk/linux` has what its library needs there |
+| `tools/linux_dist.sh PROGRAMS.zip` | the two downloads, from the Windows programs zip and the apps in `apps-linux`. `bp.sh bash tools/linux_dist.sh ...` makes the Pi's, and its `install_pi.sh` |
+| `lin/install_pi.sh` | what the Pi's one line fetches and runs: MMBasic and its apps from the latest release, the settings for the pins, a restart. It is in the Pi's download too, as `mmbasic/install` |
+| `lin/os_pins.c` | a Raspberry Pi's connector, for `win/pins.c`: Linux's own ways (gpiochip, spidev, the Pi 5's PIO), and the Pi 3's and 4's register for servos |
+| `bp.sh` | on a PC: the same builds for the Pi, by the cross compiler `aarch64-linux-gnu-gcc` in WSL |
 | `bl.sh`, `al.sh`, `lt.sh`, `xs.sh` | from Git Bash, by way of WSL: the build, the apps, a test without a window, a test on hidden screens (Xvfb) |
 
 On a Linux PC: `sudo apt install gcc g++ python3 libsdl2-dev`, then `python3 build_linux.py -j 8`.

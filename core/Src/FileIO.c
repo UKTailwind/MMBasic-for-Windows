@@ -1368,7 +1368,7 @@ void cmd_copy(void){
 		getfullpath(tofile, todir);
 		DrivePath(todir);
 		if(!IsDir(todir)) error("$ not a directory", tofile);
-		if(strcasecmp(dir, todir) == 0) error("Source and destination are the same");
+		if(strcasecmp(dir, todir) == 0 || WinSame(dir, todir)) error("Source and destination are the same");
 		mymemset(&djd, 0, sizeof(DIR));
 		mymemset(&fnod, 0, sizeof(FILINFO));
 		FSerror = f_findfirst(&djd, &fnod, dir, pat);
@@ -1400,7 +1400,7 @@ void cmd_copy(void){
 	}
 	getfullfilepath(fromfile, a);
 	DrivePath(a);
-	if(strcasecmp(a, b) == 0) error("Source and destination are the same");
+	if(strcasecmp(a, b) == 0 || WinSame(a, b)) error("Source and destination are the same");
 	CopyOneFile(fromfile, b, buff, blen, map);
 }
 

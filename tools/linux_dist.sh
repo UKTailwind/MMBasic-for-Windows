@@ -10,4 +10,5 @@ python3 "$L/test/linux_zip.py" "$Z" dist/programs.zip "$L/apps-linux/$(uname -m)
 cd dist; find all one -type d -exec chmod 755 {} +; find all one -type f -exec chmod 644 {} +; chmod 755 */mmbasic/mmbasic; [ ! -e one/mmbasic/install ] || chmod 755 */mmbasic/install
 # (Documents itself is not named in it: one's own folder keeps its date and its rights)
 T="tar --owner=0 --group=0 --numeric-owner --sort=name"; $T -cf - -C all mmbasic Documents/MMBasic | gzip -6 > $N.tar.gz & $T -cf - -C one mmbasic | gzip -9 > ${N}_program_only.tar.gz; wait
-sha256sum *.gz; tar tzf $N.tar.gz | wc -l
+[ ! -e one/mmbasic/install ] || cp one/mmbasic/install install_pi.sh       # (the one line of the guide fetches it by itself)
+sha256sum *.gz *.sh 2> /dev/null || true; tar tzf $N.tar.gz | wc -l

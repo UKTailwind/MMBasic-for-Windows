@@ -77,6 +77,8 @@ void WinIrPulses(int pin, int halves);
 int WinKeyChar(int key, int mods);              /* input.c: the letter, from Windows' keyboard layout; -1: the firmware's own */
 unsigned char WinKeyPress(int key, int mods);
 int WinDriveThere(int letter);                  /* A: (and B:) always; the others as Windows has them */
+int WinSame(const char *a, const char *b);      /* fat.c: one file or folder by two names */
+int WinInside(const char *dir, const char *p);
 void WinRelax(void);                            /* in a wait for an interrupt: gives the PC's time back */
 void WinMouseTo(int c, int x, int y);          /* a program moves the mouse */
 extern int WinAppMouse;                         /* the loaded program looks at the mouse: Windows' arrow is not wanted over it */
