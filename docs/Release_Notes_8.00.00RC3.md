@@ -21,7 +21,7 @@ The third release candidate, and the first with a version for the **Raspberry Pi
 | **MMBasic_for_Raspberry_Pi_program_only.tar.gz** | MMBasic alone, for those who have the apps already |
 | **MMBasic_for_Linux_Guide.pdf** | the guide: it has a chapter on the Pi and its pins |
 
-**If you have RC2,** MMBasic alone is enough: MMBasic.exe, or the *program only* file for a Linux PC. Of the apps only the Amiga and the BBC Micro emulators are new, and use less of the processor. Your options, programs, ROMs and the games saved in the emulators stay as they are.
+**If you have RC2,** MMBasic alone is enough: MMBasic.exe, or the *program only* file for a Linux PC. Of the apps only three are new: the Amiga and the BBC Micro emulators use less of the processor, and the Game Boy has the newest version of its engine. They come with the large files. Your options, programs, ROMs and the games saved in the emulators stay as they are.
 
 On a Linux PC this line puts everything in place, and MMBasic in the menu under Programming:
 
@@ -55,6 +55,7 @@ For everything else, the CMM2's manuals: the [User Manual](https://github.com/UK
 - **The network:** a request longer than the array ended a server's program in `WEB TCP READ`; a length that the array does not have is an error in `WEB TCP SEND`; `WEB MQTT CONNECT` reports a name that is not found at once; files by TFTP with very large blocks had wrong bytes.
 - **Names of files and networks** are printed without control characters.
 - **`PRINT`** kept the wrong column after a function in the same line had changed the font.
+- **The Game Boy emulator** has pico-gameboy 3.4.9. A few unusual cartridges now start, and one that asks for a clock register that there is not no longer spoils the memory.
 - The links inside the guides' PDFs work.
 
 It is made from the source of the CMM2's 8.00.00RC8, with its corrections since then.

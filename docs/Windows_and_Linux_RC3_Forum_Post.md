@@ -15,7 +15,7 @@ The same release has the first MMBasic for the Raspberry Pi, which has a post of
 tar xzf ~/Downloads/MMBasic_for_Linux_PC_program_only.tar.gz -C ~
 ```
 
-The apps are those of RC2, except that the Amiga and the BBC Micro emulators use less of the processor. To have those two as well, take **MMBasic_for_Windows_Programs.zip** and unzip it into the folder MMBasic in your Documents, or on Linux take the large file MMBasic_for_Linux_PC.tar.gz. Your options, programs, ROMs and saved games stay as they are. If you have changed one of the BASIC programs that came with the apps, save it under another name first.
+The apps are those of RC2, except for three. The Amiga and the BBC Micro emulators use less of the processor, and the Game Boy emulator has the newest version of its engine, pico-gameboy 3.4.9. To have those as well, take **MMBasic_for_Windows_Programs.zip** and unzip it into the folder MMBasic in your Documents, or on Linux take the large file MMBasic_for_Linux_PC.tar.gz. Your options, programs, ROMs and saved games stay as they are. If you have changed one of the BASIC programs that came with the apps, save it under another name first.
 
 If you are new to it, the guide for your system tells you how to start: **MMBasic_for_Windows_Guide.pdf** or **MMBasic_for_Linux_Guide.pdf**.
 
